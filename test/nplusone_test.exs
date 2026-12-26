@@ -120,6 +120,21 @@ defmodule NplusoneTest do
     end
   end
 
+  test "attaches from config when the app starts" do
+    Nplusone.detach()
+    Application.put_env(:nplusone, :attach, event_prefix: [:my_app, :repo], threshold: 4)
+
+    try do
+      Nplusone.Application.attach_from_config()
+      assert detect(&Blog.list_posts_with_comments/0) == []
+      Repo.insert!(%Post{title: "post 4"}) |> then(&Repo.insert!(%Comment{post_id: &1.id}))
+      assert [_] = detect(&Blog.list_posts_with_comments/0)
+    after
+      Application.delete_env(:nplusone, :attach)
+      Nplusone.attach(event_prefix: [:my_app, :repo])
+    end
+  end
+
   describe "bugs" do
     test "sample_rate 1.0 does not advance the caller's :rand state" do
       :rand.seed(:exsss, 42)

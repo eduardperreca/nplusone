@@ -59,9 +59,19 @@ defmodule Nplusone do
 
   @doc """
   Attaches the telemetry handlers. Call it once, for example in your
-  `Application.start/2`. Calling it again replaces the previous setup.
+  `Application.start/2` or `test/test_helper.exs`. Calling it again replaces
+  the previous setup.
 
       Nplusone.attach(event_prefix: [:my_app, :repo])
+
+  The same options can be set in config, and nplusone attaches when it
+  starts. This is the easy way to turn it on only in some environments:
+
+      # config/dev.exs
+      config :nplusone, attach: [event_prefix: [:my_app, :repo]]
+
+  A `:mode` function can't be stored in a release's config, so call
+  `attach/1` from code for that.
   """
   @spec attach(keyword()) :: :ok
   def attach(opts) do
