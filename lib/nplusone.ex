@@ -81,6 +81,9 @@ defmodule Nplusone do
           suffix <- [:start, :stop, :exception],
           do: prefix ++ [suffix]
 
+    :ets.whereis(Nplusone.Calls) != :undefined ||
+      raise ArgumentError, "the :nplusone application is not started"
+
     detach()
     :persistent_term.put(@config, opts)
 
