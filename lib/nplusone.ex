@@ -292,11 +292,22 @@ defmodule Nplusone do
         raise Nplusone.Error, detections: detections
 
       fun when is_function(fun, 1) ->
-        Enum.each(detections, fun)
+        Enum.each(detections, &run_callback(fun, &1))
 
       _ ->
         Enum.each(detections, &Logger.warning(Detection.format(&1)))
     end
+  end
+
+  # A reporting callback that fails (say, the error tracker is down) must not
+  # fail the request or job, nor make telemetry detach the span handler.
+  defp run_callback(fun, detection) do
+    fun.(detection)
+  catch
+    kind, reason ->
+      Logger.error(
+        "Nplusone :mode callback failed: " <> Exception.format(kind, reason, __STACKTRACE__)
+      )
   end
 
   defp allowed?(allow, sql, call_site) do
