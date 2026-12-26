@@ -210,6 +210,23 @@ defmodule NplusoneTest do
       assert Exception.message(error) =~ "in outer"
     end
 
+    test "a job in a spawned process only joins an explicit scope" do
+      # An open plug scope in the parent, as left by a request that raised.
+      Nplusone.Plug.call(Plug.Test.conn(:get, "/boom"), [])
+
+      log =
+        capture_log(fn ->
+          Task.async(fn ->
+            :telemetry.span([:oban, :job], %{job: %{worker: "W"}}, fn ->
+              {Blog.list_posts_with_comments(), %{}}
+            end)
+          end)
+          |> Task.await()
+        end)
+
+      assert log =~ "in Oban job W"
+    end
+
     test "the sweep removes rows whose scope is gone" do
       dead = spawn(fn -> :ok end)
       ref = make_ref()

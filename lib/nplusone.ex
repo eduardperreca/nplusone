@@ -6,7 +6,11 @@ defmodule Nplusone do
   queries per process inside a scope: a Plug request (`Nplusone.Plug`), a
   LiveView callback, an Oban job, or a block passed to `scope/2`. When the
   same SELECT runs `:threshold` times or more in one scope with different
-  parameters, it is reported. Queries outside a scope are ignored.
+  parameters, it is reported.
+
+  Queries made by processes started inside a scope, such as `Task.async/1`
+  or `Task.async_stream/3`, count toward that scope, found through the
+  `$callers` process key. Other queries outside a scope are ignored.
 
   ## Options
 
@@ -150,10 +154,15 @@ defmodule Nplusone do
       %{} = state ->
         Process.put(@state, %{state | depth: state.depth + 1})
 
-      # A request, LiveView or job running in a process spawned inside a scope
-      # (a LiveView under test, a job run inline) joins that scope.
+      # A request, LiveView or job running in a process spawned inside
+      # scope/2 (a LiveView under test) joins that scope. Not other kinds of
+      # scope: a LiveView's caller is its socket's process, which may still
+      # hold a plug scope left open by a request that raised.
       nil ->
-        if caller_scope() == nil, do: new_scope(kind, label, opts)
+        case caller_scope() do
+          {_pid, _ref, :explicit} -> :ok
+          _ -> new_scope(kind, label, opts)
+        end
     end
 
     :ok
@@ -172,7 +181,7 @@ defmodule Nplusone do
       config ->
         opts = Keyword.merge(config, opts)
         ref = if sampled?(opts[:sample_rate]), do: make_ref(), else: :unsampled
-        Store.push(ref)
+        Store.push(ref, kind)
 
         Process.put(@state, %{
           kind: kind,
@@ -252,10 +261,10 @@ defmodule Nplusone do
         end
 
       nil ->
-        with {_pid, ref} = owner when is_reference(ref) <- caller_scope(),
+        with {pid, ref, _kind} when is_reference(ref) <- caller_scope(),
              true <- select?(metadata) do
           {key, params} = group_key(metadata)
-          Store.record(owner, key, params, metadata[:source])
+          Store.record({pid, ref}, key, params, metadata[:source])
         end
 
       _unsampled ->

@@ -58,17 +58,17 @@ defmodule Nplusone.Store do
   def sweep do
     for {{ref, _, _} = key, owner} <-
           :ets.select(@calls, [{{:"$1", :_, :"$2", :_}, [], [{{:"$1", :"$2"}}]}]),
-        ref not in refs(owner),
+        not List.keymember?(refs(owner), ref, 0),
         do: :ets.delete(@calls, key)
 
     :ok
   end
 
-  ## Scope refs, kept in the owner's process dictionary so spawned processes
-  ## can find them with process_info/2. A list, because scope/2 can open a
-  ## scope inside another one.
+  ## Open scopes as {ref, kind}, kept in the owner's process dictionary so
+  ## spawned processes can find them with process_info/2. A list, because
+  ## scope/2 can open a scope inside another one.
 
-  def push(ref), do: Process.put(@owner, [ref | Process.get(@owner, [])])
+  def push(ref, kind), do: Process.put(@owner, [{ref, kind} | Process.get(@owner, [])])
 
   def pop do
     case Process.get(@owner, []) do
@@ -80,12 +80,13 @@ defmodule Nplusone.Store do
 
   @doc """
   The innermost open scope of the first of `pids` (nearest first) that has
-  one, as `{pid, ref}`. `ref` is `:unsampled` when that scope is not checked.
+  one, as `{pid, ref, kind}`. `ref` is `:unsampled` when that scope is not
+  checked.
   """
   def find(pids) do
     Enum.find_value(pids, fn pid ->
       case refs(pid) do
-        [ref | _] -> {pid, ref}
+        [{ref, kind} | _] -> {pid, ref, kind}
         [] -> nil
       end
     end)
