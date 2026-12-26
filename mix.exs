@@ -10,7 +10,8 @@ defmodule Nplusone.MixProject do
       version: @version,
       elixir: "~> 1.15",
       deps: deps(),
-      description: "Detect N+1 queries in Ecto from repo telemetry, per request, LiveView event, Oban job or test.",
+      description:
+        "Detect N+1 queries in Ecto from repo telemetry, per request, LiveView event, Oban job or test.",
       package: [licenses: ["MIT"], links: %{"GitHub" => @source_url}],
       docs: [
         main: "readme",

@@ -1,0 +1,68 @@
+defmodule Nplusone.Detection do
+  @moduledoc """
+  One N+1 query found in a scope.
+
+    * `:query` - the SQL, with `$1`-style placeholders
+    * `:count` - how many times it ran in the scope
+    * `:call_site` - the stacktrace entry in your code that ran it, or `nil`
+      when the repo is not configured with `stacktrace: true`
+    * `:scope` - a label for the scope, such as `"GET /posts"`, or `nil`
+    * `:repo`, `:source` - the repo and table from Ecto's telemetry metadata
+  """
+
+  defstruct [:repo, :source, :query, :count, :call_site, :scope]
+
+  @type t :: %__MODULE__{
+          repo: module(),
+          source: String.t() | nil,
+          query: String.t(),
+          count: pos_integer(),
+          call_site: Exception.stacktrace_entry() | nil,
+          scope: String.t() | nil
+        }
+
+  @doc "Formats a detection as the multi-line message used by `:log` and `:raise` modes."
+  @spec format(t()) :: String.t()
+  def format(%__MODULE__{} = d) do
+    scope = if d.scope, do: " in #{d.scope}", else: ""
+
+    site =
+      if d.call_site,
+        do: Exception.format_stacktrace_entry(d.call_site),
+        else: "(call site unknown: set stacktrace: true in the repo config)"
+
+    """
+    N+1 query: ran #{d.count} times with different params#{scope}
+
+        #{site}
+
+        #{d.query}
+
+    #{hint(d)}\
+    """
+  end
+
+  defp hint(%{source: source, query: query}) do
+    case Regex.run(~r/ WHERE \(\w+\."(\w+)" = \$1\)/, query) do
+      [_, "id"] ->
+        "hint: #{source} rows are fetched one id at a time. Preload the association, " <>
+          "or fetch them in one query with where: x.id in ^ids."
+
+      [_, column] ->
+        if String.ends_with?(column, "_id") do
+          "hint: #{source} is loaded once per #{column}. Preload the association " <>
+            "(Repo.preload/2, or preload: in the first query) to load it in one query."
+        else
+          generic_hint()
+        end
+
+      nil ->
+        generic_hint()
+    end
+  end
+
+  defp generic_hint,
+    do:
+      "hint: the query runs once per item. Load all rows in one query " <>
+        "(Repo.preload/2, a join, or where: x.field in ^values)."
+end
