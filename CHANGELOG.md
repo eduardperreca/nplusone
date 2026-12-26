@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.3.0 (2026-12-26)
+
+### Added
+
+- `Nplusone.ExUnit.start/0`: prints every N+1 seen during `mix test`, grouped by call site, with counts, the tests that hit it (Elixir 1.19+) and the hint.
+- `mix igniter.install nplusone` sets up the repo config, the attach config, the plug and the test summary. `igniter` is an optional dependency.
+- `config :nplusone, attach: [...]`: attach from config when the app starts, without code.
+- The test suite runs on MySQL and SQLite as well as Postgres.
+- `Nplusone.Detection.hint/1` is public.
+- CONTRIBUTING.md and issue templates.
+
+### Fixed
+
+- The table-specific hints only recognised Postgres SQL. They now also match MySQL (`` `col` = ? ``) and SQLite (`"col" = ?`).
+
+### Notes
+
+- `assign_async` and `start_async` work is counted inside an explicit scope (tested with a real LiveView). Outside tests LiveView sends no telemetry for it, so wrap it in `scope/2`.
+- Unused preload detection was considered and left out: it can't be done without changing the preloaded data. See the README.
+
+
 ## v0.2.0 (2026-12-26)
 
 ### Added

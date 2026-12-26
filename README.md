@@ -11,7 +11,7 @@ that did it:
 ```
 [warning] N+1 query: ran 5 times with different params in GET /posts
 
-    (nplusone 0.2.0) test/support/blog.ex:34: anonymous fn/1 in MyApp.Blog.list_posts_with_comments/0
+    (nplusone 0.3.0) test/support/blog.ex:63: anonymous fn/1 in MyApp.Blog.list_posts_with_comments/0
 
     SELECT c0."id", c0."body", c0."post_id" FROM "comments" AS c0 WHERE (c0."post_id" = $1)
 
@@ -24,42 +24,44 @@ requests, LiveView callbacks, Oban jobs and tests, including queries made from
 
 ## Install
 
+With [Igniter](https://hex.pm/packages/igniter):
+
+```sh
+mix igniter.install nplusone
+```
+
+It shows a diff and then sets up everything below: `stacktrace: true` on your
+repos and `config :nplusone, attach: [...]` in `config/dev.exs` and
+`config/test.exs`, `plug Nplusone.Plug` before your router, and the
+end-of-suite summary in `test/test_helper.exs`.
+
+By hand:
+
 ```elixir
 # mix.exs
-{:nplusone, "~> 0.2"}
-```
+{:nplusone, "~> 0.3"}
 
-```elixir
 # lib/my_app_web/endpoint.ex, on the line before `plug MyAppWeb.Router`
 plug Nplusone.Plug
-```
 
-Then turn it on where you want it. In `test/test_helper.exs` and, for dev, in
-`MyApp.Application.start/2`:
-
-```elixir
-Nplusone.attach(event_prefix: [:my_app, :repo])
-```
-
-`event_prefix` is your repo's telemetry prefix: `MyApp.Repo` emits
-`[:my_app, :repo, :query]` unless you set `telemetry_prefix`. Until
-`attach/1` is called the Plug does nothing, so it can stay in the endpoint in
-every environment.
-
-For the call site line, enable stacktraces on the repo (Ecto 3.8+):
-
-```elixir
 # config/dev.exs and config/test.exs
+config :nplusone, attach: [event_prefix: [:my_app, :repo]]
 config :my_app, MyApp.Repo, stacktrace: true
 ```
 
-Without it you still get the query and the count, but not the file and line.
+`event_prefix` is your repo's telemetry prefix: `MyApp.Repo` emits
+`[:my_app, :repo, :query]` unless you set `telemetry_prefix`. You can also call
+`Nplusone.attach/1` from code with the same options. Without `attach` the Plug
+does nothing, so it can stay in the endpoint in every environment.
 
-Needs Elixir 1.17+ and OTP 26.2+.
+`stacktrace: true` (Ecto 3.8+) is what gives the file and line. Without it you
+still get the query and the count.
 
-Put the plug right before the router, after `Plug.Parsers`. Phoenix closes
-the scope even when the router raises, but not when a plug between
+Put the plug right before the router, after `Plug.Parsers`. Phoenix closes the
+scope even when the router raises, but not when a plug between
 `Nplusone.Plug` and the router does.
+
+Needs Elixir 1.17+ and OTP 26.2+. Tested on Postgres, MySQL and SQLite.
 
 ## Usage
 
@@ -81,8 +83,36 @@ Nplusone.assert_no_n_plus_one(fn -> perform_job(MyApp.Worker, %{id: 1}) end)
 ```
 
 The first line checks both the disconnected render and the connected mount,
-which runs in the LiveView's own process. To fail every request in the test
+which runs in the LiveView's own process. `assign_async` and `start_async`
+work run in their own processes too; they are counted when the test waits for
+them inside the function, for example with `render_async(view)`. To fail every request in the test
 suite instead, attach with `mode: :raise` in `test_helper.exs`.
+
+### The whole suite at once
+
+`Nplusone.ExUnit.start()` in `test/test_helper.exs` (the installer adds it)
+prints every N+1 seen during `mix test` when the suite ends, grouped by call
+site. With the default `:log` mode nothing fails, so you can add nplusone to
+an existing suite and get the full list in one run:
+
+```
+nplusone: 2 N+1 queries in 3 tests
+
+  (nplusone 0.3.0) test/support/blog.ex:63: anonymous fn/1 in MyApp.Blog.list_posts_with_comments/0
+    SELECT c0."id", c0."body", c0."post_id" FROM "comments" AS c0 WHERE (c0."post_id" = $1)
+    found 3 times, up to 4 queries each, in:
+      MyAppWeb.PostLiveTest test lists posts
+      MyAppWeb.PostLiveTest test reloads posts
+    hint: comments is loaded one post_id at a time. Preload the association with Repo.preload/2, or preload: in the first query.
+
+  (nplusone 0.3.0) test/support/blog.ex:87: anonymous fn/1 in MyApp.Blog.list_comments_with_posts/0
+    SELECT p0."id", p0."title" FROM "posts" AS p0 WHERE (p0."id" = $1)
+    found 1 time, up to 4 queries each, in:
+      MyAppWeb.PostLiveTest test lists comments with their posts
+    hint: posts is fetched one id at a time. Preload the association, or load all rows in one query with where: x.id in ^ids.
+```
+
+Test names are listed on Elixir 1.19 and later.
 
 ### Your own scopes
 
@@ -91,6 +121,14 @@ checked with `scope/2`:
 
 ```elixir
 Nplusone.scope(fn -> MyApp.Reports.monthly(account) end, label: "monthly report")
+```
+
+That includes LiveView async work outside tests:
+
+```elixir
+assign_async(socket, :stats, fn ->
+  Nplusone.scope(fn -> {:ok, %{stats: Stats.load(user)}} end, label: "stats")
+end)
 ```
 
 ### Production
@@ -164,7 +202,8 @@ scope.
 - Queries from a spawned process count only while the scope that started it
   is open. `Task.async` plus `Task.await`, `Task.async_stream` and parallel
   preloads are covered. `assign_async`, `start_async` and `Task.start` usually
-  finish after the callback has returned, so they are not.
+  finish after the callback has returned, and LiveView sends no telemetry for
+  them, so outside tests wrap their function in `scope/2`.
 - If a function run in a `Task` ends with the repo call, its own frame is gone
   from the stacktrace (a tail call), and the call site shows as unknown.
 - LiveView `handle_info` and `terminate` have no telemetry events, so they are
@@ -179,11 +218,20 @@ scope.
   most 1,000 distinct queries, and spawned processes at most 100,000 rows in
   total, so this can't use unbounded memory.
 - If a request raises before a response is sent, its scope is dropped.
-- Tested on Postgres. Other adapters should work but may render `in ^list`
-  with one placeholder per item, so lists of different lengths are different
-  queries.
-- Not in this version: detecting preloads that are never used, and fix
-  suggestions beyond the one-line hint.
+- MySQL and SQLite render `in ^list` with one placeholder per item, so lists
+  of different lengths are different queries there. Postgres uses
+  `= ANY($1)`.
+- No fix suggestions beyond the one-line hint.
+
+## Why not unused preload detection
+
+Ruby's Bullet also reports preloads that are never used. That needs to know
+when an association is read, and in Elixir it can't be known: `post.comments`
+is a plain map lookup that no library can observe. The only way would be to
+put a wrapper struct in place of the preloaded list, and that breaks normal
+code: pattern matching on `[first | _]`, `length/1`, `is_list/1`, JSON
+encoding. A detector that changes your data is worse than none, so nplusone
+doesn't do it.
 
 ## Compared to other libraries
 
