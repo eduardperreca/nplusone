@@ -1,1 +1,175 @@
 # nplusone
+
+Ecto never loads associations behind your back, but a `Repo` call inside
+`Enum.map` still sends one query per row, and nothing tells you until the page
+gets slow. nplusone watches your repo's telemetry and tells you, with the line
+that did it:
+
+```
+[warning] N+1 query: ran 5 times with different params in GET /posts
+
+    (nplusone 0.1.0) test/support/blog.ex:30: anonymous fn/1 in MyApp.Blog.list_posts_with_comments/0
+
+    SELECT c0."id", c0."body", c0."post_id" FROM "comments" AS c0 WHERE (c0."post_id" = $1)
+
+hint: comments is loaded one post_id at a time. Preload the association with Repo.preload/2, or preload: in the first query.
+```
+
+That is real output from this repo's test suite. It works for Phoenix
+requests, LiveView callbacks, Oban jobs and tests, in dev and test, and in
+production with sampling.
+
+## Install
+
+```elixir
+# mix.exs
+{:nplusone, "~> 0.1"}
+```
+
+```elixir
+# lib/my_app_web/endpoint.ex, before the router
+plug Nplusone.Plug
+```
+
+Then turn it on where you want it. In `test/test_helper.exs` and, for dev, in
+`MyApp.Application.start/2`:
+
+```elixir
+Nplusone.attach(event_prefix: [:my_app, :repo])
+```
+
+`event_prefix` is your repo's telemetry prefix: `MyApp.Repo` emits
+`[:my_app, :repo, :query]` unless you set `telemetry_prefix`. Until
+`attach/1` is called the Plug does nothing, so it can stay in the endpoint in
+every environment.
+
+For the call site line, enable stacktraces on the repo (Ecto 3.8+):
+
+```elixir
+# config/dev.exs and config/test.exs
+config :my_app, MyApp.Repo, stacktrace: true
+```
+
+Without it you still get the query and the count, but not the file and line.
+
+## Usage
+
+### Tests
+
+```elixir
+test "post index has no N+1", %{conn: conn} do
+  Nplusone.assert_no_n_plus_one(fn -> get(conn, ~p"/posts") end)
+end
+```
+
+It raises `Nplusone.Error` with the same message as above and returns what the
+function returns. To fail every request in the test suite instead, attach with
+`mode: :raise` in `test_helper.exs`.
+
+### Your own scopes
+
+Anything that is not a request, a LiveView callback or an Oban job can be
+checked with `scope/2`:
+
+```elixir
+Nplusone.scope(fn -> MyApp.Reports.monthly(account) end, label: "monthly report")
+```
+
+### Production
+
+```elixir
+Nplusone.attach(
+  event_prefix: [:my_app, :repo],
+  sample_rate: 0.01,
+  mode: fn detection -> Sentry.capture_message(Nplusone.Detection.format(detection)) end
+)
+```
+
+`mode` can be `:log` (default), `:raise`, or a function that receives each
+`Nplusone.Detection`. Only sampled scopes are tracked. Note that
+`stacktrace: true` makes Ecto capture a stacktrace on every query, sampled or
+not; leave it off in production if that cost matters to you.
+
+### Options
+
+| Option | Default | |
+| --- | --- | --- |
+| `:event_prefix` | required | repo telemetry prefix, or a list of them |
+| `:threshold` | `3` | runs of one query in one scope that count as N+1 |
+| `:mode` | `:log` | `:log`, `:raise` or a 1-arity function |
+| `:sample_rate` | `1.0` | fraction of scopes to check |
+| `:allow` | `[]` | see below |
+| `:scopes` | `[:live_view, :oban]` | telemetry scopes to enable |
+
+All but `:event_prefix` and `:scopes` can also be passed to `Nplusone.Plug`,
+`scope/2` and `assert_no_n_plus_one/2`.
+
+`:allow` takes strings and regexes, matched against the SQL, and modules,
+`{module, function}` or `{module, function, arity}`, matched against the call
+site (anonymous functions match the function they are defined in):
+
+```elixir
+allow: [~s|FROM "settings"|, {MyApp.Cache, :warm}]
+```
+
+## How it works
+
+Each query's telemetry event runs in the process that made the query. Inside
+a scope, nplusone keeps a count in the process dictionary keyed by repo, SQL
+text and call site. Ecto sends parameters separately (`$1`), so a loop
+produces the same SQL text every time. When the scope ends, a query is
+reported if it ran at least `threshold` times and with more than one set of
+parameters. The last rule comes from Ruby's Prosopite: the same query with the
+same params over and over is a caching question, not an N+1.
+
+Scopes:
+
+- `Nplusone.Plug`: from the plug to just before the response is sent.
+- LiveView: `mount`, `handle_params`, `handle_event`, and LiveComponent
+  `update` and `handle_event`, through Phoenix's telemetry events.
+- Oban: each job, through `[:oban, :job, ...]` events.
+- `Nplusone.scope/2` and `Nplusone.assert_no_n_plus_one/2`.
+
+A scope opened inside another one is merged into the outer scope.
+
+## Limits
+
+- Queries in other processes are not counted. That includes `Task.async`,
+  `Task.async_stream`, LiveView `assign_async` and parallel preloads. In
+  LiveView tests the connected mount runs in the LiveView process, so
+  `assert_no_n_plus_one(fn -> live(conn, path) end)` only checks the
+  disconnected render; the connected one is checked by the LiveView scope
+  with the attach options.
+- `:raise` mode only raises in the Plug, `scope/2` and
+  `assert_no_n_plus_one/2`. LiveView and Oban scopes are closed from a
+  telemetry handler, where an exception would detach the handler without
+  reaching your code, so they log instead.
+- Only `SELECT` and `WITH` queries are checked.
+- Values written into the query (`where: p.id == 1`, not `^id`) become part
+  of the SQL text, so each one counts as a different query.
+- If a request raises before a response is sent, its scope is dropped.
+- Tested on Postgres. Other adapters should work but may render `in ^list`
+  with one placeholder per item, so lists of different lengths are different
+  queries.
+- Not in v0.1: detecting preloads that are never used, and fix suggestions
+  beyond the one-line hint.
+
+## Compared to other libraries
+
+- [one_plus_n_detector](https://github.com/san650/one_plus_n_detector)
+  (0.1.1, 2018) hooks into Ecto's `loggers` option, which Ecto 3 removed. It
+  compares each query to the previous one in a single global GenServer, so
+  queries from all processes go through one process and are mixed together,
+  and it prints a count without the query or where it ran.
+- [ecto_n_plus_one](https://github.com/srcrip/ecto_n_plus_one) (0.1.0, 2026)
+  also uses telemetry, the process dictionary and a distinct-params check.
+  At runtime it groups queries per process by time (a 2 second idle window)
+  instead of by request, LiveView callback or job, and you supply the
+  reporting function and your app's module namespaces. Its test helper also
+  counts queries from processes started by the test, which nplusone does not
+  do yet. nplusone adds the Plug, LiveView and Oban scopes, log and raise
+  modes, sampling and the hint.
+
+## License
+
+MIT
