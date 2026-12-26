@@ -49,6 +49,15 @@ defmodule Nplusone.IntegrationTest do
       assert log =~ "test/support/blog.ex:"
     end
 
+    test "assert_no_n_plus_one around render_click checks the event in the LiveView process" do
+      {:ok, view, _html} = live(build_conn(), "/posts")
+      Nplusone.assert_no_n_plus_one(fn -> render_click(view, "reload", %{}) end)
+
+      assert_raise Nplusone.Error, fn ->
+        Nplusone.assert_no_n_plus_one(fn -> render_click(view, "reload", %{"n1" => "true"}) end)
+      end
+    end
+
     test "the disconnected mount is part of the request's plug scope" do
       log = capture_log(fn -> get(build_conn(), "/posts?n1=mount") end)
       assert log =~ "N+1 query: ran 3 times with different params in GET /posts"
