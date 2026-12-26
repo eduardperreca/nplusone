@@ -11,7 +11,11 @@ defmodule Nplusone.MixProject do
       elixir: "~> 1.17",
       elixirc_paths: if(Mix.env() == :test, do: ["lib", "test/support"], else: ["lib"]),
       deps: deps(),
-      dialyzer: [plt_add_apps: [:plug, :ex_unit], plt_local_path: "plts", plt_core_path: "plts"],
+      dialyzer: [
+        plt_add_apps: [:plug, :ex_unit, :mix, :igniter],
+        plt_local_path: "plts",
+        plt_core_path: "plts"
+      ],
       description:
         "Detect N+1 queries in Ecto from repo telemetry, per request, LiveView event, Oban job or test.",
       package: [
@@ -34,6 +38,7 @@ defmodule Nplusone.MixProject do
     [
       {:telemetry, "~> 1.0"},
       {:plug, "~> 1.14", optional: true},
+      {:igniter, "~> 0.6", optional: true},
       {:ecto_sql, "~> 3.10", only: :test},
       {:postgrex, ">= 0.0.0", only: :test},
       {:phoenix_live_view, "~> 1.0", only: :test},
