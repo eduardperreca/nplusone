@@ -1,8 +1,10 @@
 defmodule MyApp.Repo do
+  @moduledoc false
   use Ecto.Repo, otp_app: :nplusone, adapter: Ecto.Adapters.Postgres
 end
 
 defmodule MyApp.Post do
+  @moduledoc false
   use Ecto.Schema
 
   schema "posts" do
@@ -12,6 +14,7 @@ defmodule MyApp.Post do
 end
 
 defmodule MyApp.Comment do
+  @moduledoc false
   use Ecto.Schema
 
   schema "comments" do
@@ -21,6 +24,7 @@ defmodule MyApp.Comment do
 end
 
 defmodule MyApp.Blog do
+  @moduledoc false
   import Ecto.Query
   alias MyApp.{Comment, Post, Repo}
 

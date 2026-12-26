@@ -1,5 +1,8 @@
 # nplusone
 
+[![CI](https://github.com/eduardperreca/nplusone/actions/workflows/ci.yml/badge.svg)](https://github.com/eduardperreca/nplusone/actions/workflows/ci.yml)
+[![Hex.pm](https://img.shields.io/hexpm/v/nplusone.svg)](https://hex.pm/packages/nplusone)
+
 Ecto never loads associations behind your back, but a `Repo` call inside
 `Enum.map` still sends one query per row, and nothing tells you until the page
 gets slow. nplusone watches your repo's telemetry and tells you, with the line

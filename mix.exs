@@ -11,9 +11,14 @@ defmodule Nplusone.MixProject do
       elixir: "~> 1.15",
       elixirc_paths: if(Mix.env() == :test, do: ["lib", "test/support"], else: ["lib"]),
       deps: deps(),
+      dialyzer: [plt_add_apps: [:plug], plt_local_path: "plts", plt_core_path: "plts"],
       description:
         "Detect N+1 queries in Ecto from repo telemetry, per request, LiveView event, Oban job or test.",
-      package: [licenses: ["MIT"], links: %{"GitHub" => @source_url}],
+      package: [
+        licenses: ["MIT"],
+        links: %{"GitHub" => @source_url},
+        files: ~w(lib mix.exs README.md LICENSE CHANGELOG.md .formatter.exs)
+      ],
       docs: [
         main: "readme",
         extras: ["README.md", "CHANGELOG.md"],
@@ -31,7 +36,9 @@ defmodule Nplusone.MixProject do
       {:plug, "~> 1.14", optional: true},
       {:ecto_sql, "~> 3.10", only: :test},
       {:postgrex, ">= 0.0.0", only: :test},
-      {:ex_doc, ">= 0.0.0", only: :dev, runtime: false}
+      {:ex_doc, ">= 0.0.0", only: :dev, runtime: false},
+      {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
+      {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false}
     ]
   end
 end

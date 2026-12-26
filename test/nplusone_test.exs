@@ -2,10 +2,11 @@ defmodule NplusoneTest do
   use ExUnit.Case
 
   import ExUnit.CaptureLog
+  alias Ecto.Adapters.SQL.Sandbox
   alias MyApp.{Blog, Comment, Post, Repo}
 
   setup do
-    :ok = Ecto.Adapters.SQL.Sandbox.checkout(Repo)
+    :ok = Sandbox.checkout(Repo)
 
     for i <- 1..3 do
       post = Repo.insert!(%Post{title: "post #{i}"})

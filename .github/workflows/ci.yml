@@ -1,13 +1,20 @@
 name: CI
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
 jobs:
   test:
+    name: test (Elixir ${{ matrix.elixir }}, OTP ${{ matrix.otp }})
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         include:
           - {elixir: "1.15", otp: "26"}
-          - {elixir: "1.20", otp: "29"}
+          - {elixir: "1.20", otp: "29", lint: true}
     services:
       postgres:
         image: postgres:17
@@ -20,9 +27,46 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: erlef/setup-beam@v1
+        id: beam
         with: {elixir-version: "${{ matrix.elixir }}", otp-version: "${{ matrix.otp }}"}
+      - uses: actions/cache@v4
+        with:
+          path: |
+            deps
+            _build
+          key: mix-${{ runner.os }}-${{ steps.beam.outputs.elixir-version }}-${{ steps.beam.outputs.otp-version }}-${{ hashFiles('mix.lock') }}
+          restore-keys: mix-${{ runner.os }}-${{ steps.beam.outputs.elixir-version }}-${{ steps.beam.outputs.otp-version }}-
       - run: mix deps.get
+      - run: mix deps.unlock --check-unused
+        if: matrix.lint
       - run: mix format --check-formatted
-        if: matrix.elixir == '1.20'
+        if: matrix.lint
       - run: mix compile --warnings-as-errors
+      - run: mix credo --strict
+        if: matrix.lint
       - run: mix test
+
+  checks:
+    name: dialyzer, docs, hex.build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: erlef/setup-beam@v1
+        id: beam
+        with: {elixir-version: "1.20", otp-version: "29"}
+      - uses: actions/cache@v4
+        with:
+          path: |
+            deps
+            _build
+          key: mix-dev-${{ runner.os }}-${{ steps.beam.outputs.elixir-version }}-${{ steps.beam.outputs.otp-version }}-${{ hashFiles('mix.lock') }}
+          restore-keys: mix-dev-${{ runner.os }}-${{ steps.beam.outputs.elixir-version }}-${{ steps.beam.outputs.otp-version }}-
+      - uses: actions/cache@v4
+        with:
+          path: plts
+          key: plt-${{ runner.os }}-${{ steps.beam.outputs.elixir-version }}-${{ steps.beam.outputs.otp-version }}-${{ hashFiles('mix.lock') }}
+          restore-keys: plt-${{ runner.os }}-${{ steps.beam.outputs.elixir-version }}-${{ steps.beam.outputs.otp-version }}-
+      - run: mix deps.get
+      - run: mix dialyzer --format github
+      - run: mix docs --warnings-as-errors
+      - run: mix hex.build
