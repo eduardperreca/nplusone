@@ -41,6 +41,8 @@ defmodule Nplusone.MixProject do
       {:igniter, "~> 0.6", optional: true},
       {:ecto_sql, "~> 3.10", only: :test},
       {:postgrex, ">= 0.0.0", only: :test},
+      {:myxql, ">= 0.0.0", only: :test},
+      {:ecto_sqlite3, ">= 0.0.0", only: :test},
       {:phoenix_live_view, "~> 1.0", only: :test},
       {:lazy_html, ">= 0.1.0", only: :test},
       {:oban, "~> 2.19", only: :test},

@@ -1,6 +1,35 @@
 defmodule MyApp.Repo do
   @moduledoc false
-  use Ecto.Repo, otp_app: :nplusone, adapter: Ecto.Adapters.Postgres
+  # DB=postgres (default), mysql or sqlite picks the adapter for the test run.
+  @db System.get_env("DB", "postgres")
+  @adapter %{
+    "postgres" => Ecto.Adapters.Postgres,
+    "mysql" => Ecto.Adapters.MyXQL,
+    "sqlite" => Ecto.Adapters.SQLite3
+  }
+
+  use Ecto.Repo, otp_app: :nplusone, adapter: Map.fetch!(@adapter, @db)
+
+  def db, do: @db
+
+  # Recompile when DB changes between runs.
+  def __mix_recompile__?, do: System.get_env("DB", "postgres") != @db
+end
+
+defmodule MyApp.TestMigration do
+  @moduledoc false
+  use Ecto.Migration
+
+  def change do
+    create table(:posts) do
+      add(:title, :string)
+    end
+
+    create table(:comments) do
+      add(:body, :string)
+      add(:post_id, references(:posts))
+    end
+  end
 end
 
 defmodule MyApp.Post do

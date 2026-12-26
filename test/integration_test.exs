@@ -78,6 +78,8 @@ defmodule Nplusone.IntegrationTest do
   end
 
   describe "Oban" do
+    @describetag :postgres
+
     test "a job is a scope" do
       log = capture_log(fn -> assert :ok = perform_job(MyApp.CommentsWorker, %{n1: true}) end)
       assert log =~ "in Oban job MyApp.CommentsWorker"

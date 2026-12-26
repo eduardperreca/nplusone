@@ -34,7 +34,7 @@ defmodule NplusoneTest do
     assert [d] = detect(&Blog.list_posts_with_comments/0)
     assert d.count == 3
     assert d.source == "comments"
-    assert d.query =~ ~s|WHERE (c0."post_id" = $1)|
+    assert d.query =~ ~r/WHERE \(c0.["`]post_id["`] = (\$1|\?)\)/
     assert {MyApp.Blog, _fun, _arity, location} = d.call_site
     assert to_string(location[:file]) =~ "test/support/blog.ex"
   end
@@ -70,7 +70,7 @@ defmodule NplusoneTest do
              allow: [{MyApp.Blog, :list_posts_with_comments}]
            ) == []
 
-    assert detect(&Blog.list_posts_with_comments/0, allow: [~s|FROM "comments"|]) == []
+    assert detect(&Blog.list_posts_with_comments/0, allow: [~r/FROM ["`]comments["`]/]) == []
     assert [_] = detect(&Blog.list_posts_with_comments/0, allow: [{MyApp.Blog, :other}])
   end
 
@@ -112,7 +112,7 @@ defmodule NplusoneTest do
     summary = Nplusone.ExUnit.summary()
     assert summary =~ ~r/nplusone: \d+ N\+1 quer/
     assert summary =~ "in MyApp.Blog.list_comments_with_posts/0"
-    assert summary =~ ~s|FROM "posts" AS p0 WHERE (p0."id" = $1)|
+    assert summary =~ ~r/FROM ["`]posts["`] AS p0 WHERE \(p0.["`]id["`] = (\$1|\?)\)/
 
     if Version.match?(System.version(), ">= 1.19.0") do
       assert summary =~

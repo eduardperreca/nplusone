@@ -7,23 +7,32 @@ on:
 
 jobs:
   test:
-    name: test (Elixir ${{ matrix.elixir }}, OTP ${{ matrix.otp }})
+    name: test (${{ matrix.db }}, Elixir ${{ matrix.elixir }}, OTP ${{ matrix.otp }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {elixir: "1.17", otp: "26"}
-          - {elixir: "1.20", otp: "29", lint: true}
+          - {elixir: "1.17", otp: "26", db: postgres}
+          - {elixir: "1.20", otp: "29", db: postgres, lint: true}
+          - {elixir: "1.20", otp: "29", db: mysql}
+          - {elixir: "1.20", otp: "29", db: sqlite}
     services:
       postgres:
         image: postgres:17
         env: {POSTGRES_PASSWORD: postgres}
         ports: ["5432:5432"]
         options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+      mysql:
+        image: mysql:8.4
+        env: {MYSQL_ROOT_PASSWORD: mysql}
+        ports: ["3306:3306"]
+        options: --health-cmd "mysqladmin ping -h 127.0.0.1 -pmysql" --health-interval 5s --health-retries 20
     env:
       MIX_ENV: test
+      DB: ${{ matrix.db }}
       DATABASE_URL: ecto://postgres:postgres@localhost:5432/nplusone_test
+      MYSQL_URL: ecto://root:mysql@127.0.0.1:3306/nplusone_test
     steps:
       - uses: actions/checkout@v7
       - uses: erlef/setup-beam@v1
@@ -34,8 +43,8 @@ jobs:
           path: |
             deps
             _build
-          key: mix-${{ runner.os }}-${{ steps.beam.outputs.elixir-version }}-${{ steps.beam.outputs.otp-version }}-${{ hashFiles('mix.lock') }}
-          restore-keys: mix-${{ runner.os }}-${{ steps.beam.outputs.elixir-version }}-${{ steps.beam.outputs.otp-version }}-
+          key: mix-${{ matrix.db }}-${{ runner.os }}-${{ steps.beam.outputs.elixir-version }}-${{ steps.beam.outputs.otp-version }}-${{ hashFiles('mix.lock') }}
+          restore-keys: mix-${{ matrix.db }}-${{ runner.os }}-${{ steps.beam.outputs.elixir-version }}-${{ steps.beam.outputs.otp-version }}-
       - run: mix deps.get
       - run: mix deps.unlock --check-unused
         if: matrix.lint
