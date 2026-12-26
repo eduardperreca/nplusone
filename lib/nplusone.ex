@@ -151,16 +151,27 @@ defmodule Nplusone do
         Process.put(@state, %{state | depth: state.depth + 1})
 
       _ ->
-        opts = Keyword.merge(config(), opts)
+        case :persistent_term.get(@config, nil) do
+          # Without attach/1 the Plug does nothing, so it can stay in the
+          # endpoint in every environment.
+          nil when kind != :explicit ->
+            Process.delete(@state)
 
-        Process.put(@state, %{
-          kind: kind,
-          label: label,
-          opts: opts,
-          depth: 0,
-          sampled: :rand.uniform() < opts[:sample_rate],
-          groups: %{}
-        })
+          nil ->
+            raise ArgumentError, "Nplusone is not attached, call Nplusone.attach/1 first"
+
+          config ->
+            opts = Keyword.merge(config, opts)
+
+            Process.put(@state, %{
+              kind: kind,
+              label: label,
+              opts: opts,
+              depth: 0,
+              sampled: :rand.uniform() < opts[:sample_rate],
+              groups: %{}
+            })
+        end
     end
 
     :ok
@@ -225,11 +236,6 @@ defmodule Nplusone do
 
     event = if metadata[:event], do: " #{inspect(metadata.event)}", else: ""
     "#{inspect(module)}.#{callback}#{event}"
-  end
-
-  defp config do
-    :persistent_term.get(@config, nil) ||
-      raise ArgumentError, "Nplusone is not attached, call Nplusone.attach/1 first"
   end
 
   # The first frame outside Ecto, the database driver, Elixir itself and the
