@@ -7,6 +7,8 @@ defmodule Nplusone.Store do
   #     scope owner's process dictionary, so they count here, and the owner
   #     collects its rows when the scope ends. Rows are
   #     {{scope_ref, group_key, params_hash}, count, owner_pid, source}.
+  #   * Nplusone.Seen keeps every detection while Nplusone.ExUnit is on, for
+  #     the end-of-suite summary.
   #   * Nplusone.Modules caches whether a module counts as application code,
   #     because :application.get_application/1 walks every loaded app.
   #
@@ -43,6 +45,7 @@ defmodule Nplusone.Store do
   def init(nil) do
     :ets.new(@calls, [:ordered_set, :public, :named_table, write_concurrency: true])
     :ets.new(@modules, [:set, :public, :named_table, read_concurrency: true])
+    :ets.new(Nplusone.Seen, [:duplicate_bag, :public, :named_table, write_concurrency: true])
     Process.send_after(self(), :sweep, @sweep_every)
     {:ok, nil}
   end

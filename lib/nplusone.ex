@@ -362,6 +362,9 @@ defmodule Nplusone do
       end
       |> Enum.sort_by(& &1.count, :desc)
 
+    if detections != [] and :persistent_term.get(Nplusone.ExUnit, false),
+      do: Nplusone.ExUnit.record(detections)
+
     case opts[:mode] do
       _ when detections == [] ->
         :ok

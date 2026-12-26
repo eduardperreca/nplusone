@@ -46,9 +46,11 @@ defmodule Nplusone.Detection do
     """
   end
 
-  defp hint(%{source: nil}), do: generic_hint()
+  @doc "The one-line hint at the end of `format/1`."
+  @spec hint(t()) :: String.t()
+  def hint(%__MODULE__{source: nil}), do: generic_hint()
 
-  defp hint(%{source: source, query: query}) do
+  def hint(%__MODULE__{source: source, query: query}) do
     case Regex.run(~r/ WHERE \(\w+\."(\w+)" = \$1\)/, query) do
       [_, "id"] ->
         "hint: #{source} is fetched one id at a time. Preload the association, " <>

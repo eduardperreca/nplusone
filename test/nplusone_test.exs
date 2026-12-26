@@ -107,6 +107,19 @@ defmodule NplusoneTest do
     assert log =~ "in Oban job MyApp.Worker"
   end
 
+  test "the end-of-suite summary lists the call site and the test" do
+    detect(&Blog.list_comments_with_posts/0)
+    summary = Nplusone.ExUnit.summary()
+    assert summary =~ ~r/nplusone: \d+ N\+1 quer/
+    assert summary =~ "in MyApp.Blog.list_comments_with_posts/0"
+    assert summary =~ ~s|FROM "posts" AS p0 WHERE (p0."id" = $1)|
+
+    if Version.match?(System.version(), ">= 1.19.0") do
+      assert summary =~
+               ~s|NplusoneTest test the end-of-suite summary lists the call site and the test|
+    end
+  end
+
   describe "bugs" do
     test "sample_rate 1.0 does not advance the caller's :rand state" do
       :rand.seed(:exsss, 42)

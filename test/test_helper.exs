@@ -39,6 +39,7 @@ Ecto.Migrator.up(MyApp.Repo, 1, MyApp.ObanMigration, log: false)
 
 Ecto.Adapters.SQL.Sandbox.mode(MyApp.Repo, :manual)
 Nplusone.attach(event_prefix: [:my_app, :repo])
+Nplusone.ExUnit.start()
 
 Logger.configure(level: :warning)
 ExUnit.start()
