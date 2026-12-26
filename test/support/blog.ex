@@ -8,8 +8,8 @@ defmodule MyApp.Post do
   use Ecto.Schema
 
   schema "posts" do
-    field(:title, :string)
-    has_many(:comments, MyApp.Comment)
+    field :title, :string
+    has_many :comments, MyApp.Comment
   end
 end
 
@@ -18,8 +18,8 @@ defmodule MyApp.Comment do
   use Ecto.Schema
 
   schema "comments" do
-    field(:body, :string)
-    belongs_to(:post, MyApp.Post)
+    field :body, :string
+    belongs_to :post, MyApp.Post
   end
 end
 

@@ -8,7 +8,7 @@ defmodule Nplusone.MixProject do
     [
       app: :nplusone,
       version: @version,
-      elixir: "~> 1.15",
+      elixir: "~> 1.17",
       elixirc_paths: if(Mix.env() == :test, do: ["lib", "test/support"], else: ["lib"]),
       deps: deps(),
       dialyzer: [plt_add_apps: [:plug], plt_local_path: "plts", plt_core_path: "plts"],
@@ -36,6 +36,9 @@ defmodule Nplusone.MixProject do
       {:plug, "~> 1.14", optional: true},
       {:ecto_sql, "~> 3.10", only: :test},
       {:postgrex, ">= 0.0.0", only: :test},
+      {:phoenix_live_view, "~> 1.0", only: :test},
+      {:lazy_html, ">= 0.1.0", only: :test},
+      {:oban, "~> 2.19", only: :test},
       {:ex_doc, ">= 0.0.0", only: :dev, runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false}
