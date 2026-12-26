@@ -34,6 +34,20 @@ defmodule MyApp.Blog do
     |> Enum.map(fn post -> %{post | comments: Repo.all(Ecto.assoc(post, :comments))} end)
   end
 
+  def list_posts_with_comments_async do
+    Post
+    |> Repo.all()
+    |> Task.async_stream(fn post -> {post, Repo.all(Ecto.assoc(post, :comments))} end)
+    |> Enum.map(fn {:ok, {post, comments}} -> %{post | comments: comments} end)
+  end
+
+  def list_posts_with_comments_async_tail_call do
+    Post
+    |> Repo.all()
+    |> Task.async_stream(fn post -> Repo.all(Ecto.assoc(post, :comments)) end)
+    |> Enum.map(fn {:ok, comments} -> comments end)
+  end
+
   def list_posts_preloaded do
     Post |> Repo.all() |> Repo.preload(:comments)
   end

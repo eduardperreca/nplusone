@@ -28,7 +28,7 @@ defmodule Nplusone.MixProject do
     ]
   end
 
-  def application, do: [extra_applications: [:logger]]
+  def application, do: [mod: {Nplusone.Application, []}, extra_applications: [:logger]]
 
   defp deps do
     [

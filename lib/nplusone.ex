@@ -32,7 +32,7 @@ defmodule Nplusone do
 
   require Logger
 
-  alias Nplusone.Detection
+  alias Nplusone.{Detection, Store}
 
   @state {__MODULE__, :scope}
   @config {__MODULE__, :config}
@@ -41,27 +41,12 @@ defmodule Nplusone do
 
   @defaults [threshold: 3, mode: :log, sample_rate: 1.0, allow: []]
 
-  # Frames from these apps are never the call site.
-  @infra_apps [
-    :elixir,
-    :stdlib,
-    :kernel,
-    :telemetry,
-    :ecto,
-    :ecto_sql,
-    :db_connection,
-    :postgrex,
-    :myxql,
-    :tds,
-    :ecto_sqlite3,
-    :exqlite
-  ]
-
   @span_prefixes %{
     live_view: [
       [:phoenix, :live_view, :mount],
       [:phoenix, :live_view, :handle_params],
       [:phoenix, :live_view, :handle_event],
+      [:phoenix, :live_view, :render],
       [:phoenix, :live_component, :update],
       [:phoenix, :live_component, :handle_event]
     ],
@@ -125,16 +110,15 @@ defmodule Nplusone do
     outer = Process.delete(@state)
 
     try do
-      start(:explicit, opts[:label], opts)
+      new_scope(:explicit, opts[:label], opts)
       fun.()
     catch
       kind, reason ->
-        Process.delete(@state)
+        discard(take_state())
         :erlang.raise(kind, reason, __STACKTRACE__)
     else
       result ->
-        state = Process.delete(@state)
-        if state && state.sampled, do: report(state)
+        report(take_state())
         result
     after
       if outer, do: Process.put(@state, outer)
@@ -159,34 +143,62 @@ defmodule Nplusone do
     case Process.get(@state) do
       # A :plug scope left open means a previous request on this process
       # raised before sending a response. Start over.
-      %{kind: outer} = state when not (outer == :plug and kind == :plug) ->
+      %{kind: :plug} when kind == :plug ->
+        discard(take_state())
+        new_scope(kind, label, opts)
+
+      %{} = state ->
         Process.put(@state, %{state | depth: state.depth + 1})
 
-      _ ->
-        case :persistent_term.get(@config, nil) do
-          # Without attach/1 the Plug does nothing, so it can stay in the
-          # endpoint in every environment.
-          nil when kind != :explicit ->
-            Process.delete(@state)
-
-          nil ->
-            raise ArgumentError, "Nplusone is not attached, call Nplusone.attach/1 first"
-
-          config ->
-            opts = Keyword.merge(config, opts)
-
-            Process.put(@state, %{
-              kind: kind,
-              label: label,
-              opts: opts,
-              depth: 0,
-              sampled: sampled?(opts[:sample_rate]),
-              groups: %{}
-            })
-        end
+      # A request, LiveView or job running in a process spawned inside a scope
+      # (a LiveView under test, a job run inline) joins that scope.
+      nil ->
+        if caller_scope() == nil, do: new_scope(kind, label, opts)
     end
 
     :ok
+  end
+
+  defp new_scope(kind, label, opts) do
+    case :persistent_term.get(@config, nil) do
+      # Without attach/1 the Plug does nothing, so it can stay in the
+      # endpoint in every environment.
+      nil when kind != :explicit ->
+        :ok
+
+      nil ->
+        raise ArgumentError, "Nplusone is not attached, call Nplusone.attach/1 first"
+
+      config ->
+        opts = Keyword.merge(config, opts)
+        ref = if sampled?(opts[:sample_rate]), do: make_ref(), else: :unsampled
+        Store.push(ref)
+
+        Process.put(@state, %{
+          kind: kind,
+          label: label,
+          opts: opts,
+          depth: 0,
+          ref: ref,
+          groups: %{}
+        })
+    end
+  end
+
+  defp take_state do
+    state = Process.delete(@state)
+    if state, do: Store.pop()
+    state
+  end
+
+  defp discard(%{ref: ref}) when is_reference(ref), do: Store.take(ref)
+  defp discard(_state), do: :ok
+
+  defp caller_scope do
+    case Process.get(:"$callers") do
+      [_ | _] = callers -> Store.find(callers)
+      _ -> nil
+    end
   end
 
   @doc false
@@ -221,46 +233,63 @@ defmodule Nplusone do
   @doc false
   def finish do
     case Process.get(@state) do
-      nil ->
-        :ok
-
-      %{depth: depth} = state when depth > 0 ->
-        Process.put(@state, %{state | depth: depth - 1})
-        :ok
-
-      state ->
-        Process.delete(@state)
-        if state.sampled, do: report(state), else: :ok
+      nil -> :ok
+      %{depth: depth} = state when depth > 0 -> Process.put(@state, %{state | depth: depth - 1})
+      _ -> report(take_state())
     end
+
+    :ok
   end
 
   @doc false
   def handle_query(_event, _measurements, metadata, _config) do
-    with %{sampled: true} = state <- Process.get(@state),
-         sql when is_binary(sql) <- metadata[:query],
-         true <- String.starts_with?(sql, ["SELECT", "WITH"]) do
-      repo = metadata[:repo]
-      key = {repo, sql, call_site(metadata[:stacktrace], repo)}
-      params = :erlang.phash2(metadata[:params])
-
-      group =
-        case state.groups do
-          %{^key => group} ->
-            %{group | count: group.count + 1, varied: group.varied or group.params != params}
-
-          # Queries with values written into the SQL are all different, so a
-          # long job could grow this map without bound. Stop adding keys.
-          groups when map_size(groups) >= @max_groups ->
-            nil
-
-          _ ->
-            %{count: 1, params: params, varied: false, source: metadata[:source]}
+    case Process.get(@state) do
+      %{ref: ref} = state when is_reference(ref) ->
+        if select?(metadata) do
+          {key, params} = group_key(metadata)
+          groups = bump(state.groups, key, params, 1, metadata[:source])
+          Process.put(@state, %{state | groups: groups})
         end
 
-      if group, do: Process.put(@state, %{state | groups: Map.put(state.groups, key, group)})
+      nil ->
+        with {_pid, ref} = owner when is_reference(ref) <- caller_scope(),
+             true <- select?(metadata) do
+          {key, params} = group_key(metadata)
+          Store.record(owner, key, params, metadata[:source])
+        end
+
+      _unsampled ->
+        :ok
     end
 
     :ok
+  end
+
+  defp select?(%{query: sql}) when is_binary(sql),
+    do: String.starts_with?(sql, ["SELECT", "WITH"])
+
+  defp select?(_metadata), do: false
+
+  defp group_key(metadata) do
+    repo = metadata[:repo]
+    key = {repo, metadata.query, call_site(metadata[:stacktrace], repo)}
+    {key, :erlang.phash2(metadata[:params])}
+  end
+
+  defp bump(groups, key, params, count, source) do
+    case groups do
+      %{^key => group} ->
+        varied = group.varied or group.params != params
+        %{groups | key => %{group | count: group.count + count, varied: varied}}
+
+      # Queries with values written into the SQL are all different, so a long
+      # job could grow this map without bound. Stop adding keys.
+      _ when map_size(groups) >= @max_groups ->
+        groups
+
+      _ ->
+        Map.put(groups, key, %{count: count, params: params, varied: false, source: source})
+    end
   end
 
   @doc false
@@ -286,25 +315,27 @@ defmodule Nplusone do
 
   # The first frame outside Ecto, the database driver, Elixir itself and the
   # repo module (whose functions are generated by `use Ecto.Repo`).
+  # :unknown when there is a stacktrace but no frame from the app: a spawned
+  # process whose function ends with the repo call (a tail call) has no frame
+  # of its own left on the stack.
   defp call_site(stacktrace, repo) when is_list(stacktrace) do
-    Enum.find(stacktrace, fn {module, _, _, _} -> module != repo and app_module?(module) end)
+    Enum.find(stacktrace, :unknown, fn {module, _, _, _} ->
+      module != repo and Store.app_module?(module)
+    end)
   end
 
   defp call_site(_stacktrace, _repo), do: nil
 
-  defp app_module?(module) do
-    String.starts_with?(Atom.to_string(module), "Elixir.") and
-      case :application.get_application(module) do
-        {:ok, app} -> app not in @infra_apps
-        :undefined -> true
-      end
-  end
-
-  defp report(state) do
+  defp report(%{ref: ref} = state) when is_reference(ref) do
     opts = state.opts
 
+    groups =
+      Enum.reduce(Store.take(ref), state.groups, fn {key, params, count, source}, groups ->
+        bump(groups, key, params, count, source)
+      end)
+
     detections =
-      for {{repo, sql, call_site}, group} <- state.groups,
+      for {{repo, sql, call_site}, group} <- groups,
           group.varied,
           group.count >= opts[:threshold],
           not allowed?(opts[:allow], sql, call_site) do
@@ -336,6 +367,8 @@ defmodule Nplusone do
     end
   end
 
+  defp report(_unsampled_or_nil), do: :ok
+
   # A reporting callback that fails (say, the error tracker is down) must not
   # fail the request or job, nor make telemetry detach the span handler.
   defp run_callback(fun, detection) do
@@ -351,7 +384,7 @@ defmodule Nplusone do
     Enum.any?(allow, fn
       pattern when is_binary(pattern) -> String.contains?(sql, pattern)
       %Regex{} = regex -> Regex.match?(regex, sql)
-      entry -> call_site != nil and site_matches?(entry, enclosing(call_site))
+      entry -> is_tuple(call_site) and site_matches?(entry, enclosing(call_site))
     end)
   end
 

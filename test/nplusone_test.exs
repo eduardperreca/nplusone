@@ -171,4 +171,58 @@ defmodule NplusoneTest do
       assert_raise ArgumentError, fn -> Nplusone.attach(event_prefix: [:a], scopes: [:ecto]) end
     end
   end
+
+  describe "spawned processes" do
+    test "queries in tasks count toward the scope that spawned them" do
+      assert [d] = detect(&Blog.list_posts_with_comments_async/0)
+      assert d.count == 3
+      assert {MyApp.Blog, _fun, _arity, _location} = d.call_site
+      assert :ets.info(Nplusone.Calls, :size) == 0
+    end
+
+    test "a tail call from a task has an unknown call site" do
+      assert [d] = detect(&Blog.list_posts_with_comments_async_tail_call/0)
+      assert d.call_site == :unknown
+      assert Nplusone.Detection.format(d) =~ "tail call"
+    end
+
+    test "tasks of an unsampled scope are not counted" do
+      assert detect(&Blog.list_posts_with_comments_async/0, sample_rate: 0.0) == []
+      assert :ets.info(Nplusone.Calls, :size) == 0
+    end
+
+    test "a plug scope in a spawned process joins the caller's scope" do
+      error =
+        assert_raise Nplusone.Error, fn ->
+          Nplusone.assert_no_n_plus_one(
+            fn ->
+              Task.async(fn ->
+                conn = Nplusone.Plug.call(Plug.Test.conn(:get, "/posts"), [])
+                Blog.list_posts_with_comments()
+                Plug.Conn.send_resp(conn, 200, "ok")
+              end)
+              |> Task.await()
+            end,
+            label: "outer"
+          )
+        end
+
+      assert Exception.message(error) =~ "in outer"
+    end
+
+    test "the sweep removes rows whose scope is gone" do
+      dead = spawn(fn -> :ok end)
+      ref = make_ref()
+      Process.sleep(10)
+      Nplusone.Store.record({dead, ref}, {MyApp.Repo, "SELECT 1", nil}, 1, nil)
+
+      Nplusone.scope(fn ->
+        Task.await(Task.async(fn -> Repo.query!("SELECT 2") end))
+        Nplusone.Store.sweep()
+        assert [{{_live_ref, {_, "SELECT 2", _}, _}, 1, _, _}] = :ets.tab2list(Nplusone.Calls)
+      end)
+
+      assert :ets.info(Nplusone.Calls, :size) == 0
+    end
+  end
 end

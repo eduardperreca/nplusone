@@ -4,8 +4,10 @@ defmodule Nplusone.Detection do
 
     * `:query` - the SQL, with `$1`-style placeholders
     * `:count` - how many times it ran in the scope
-    * `:call_site` - the stacktrace entry in your code that ran it, or `nil`
-      when the repo is not configured with `stacktrace: true`
+    * `:call_site` - the stacktrace entry in your code that ran it. `nil`
+      when the repo is not configured with `stacktrace: true`. `:unknown`
+      when no frame from your code was on the stack, which happens when a
+      function run in a `Task` ends with the repo call (a tail call)
     * `:scope` - a label for the scope, such as `"GET /posts"`, or `nil`
     * `:repo`, `:source` - the repo and table from Ecto's telemetry metadata
   """
@@ -17,7 +19,7 @@ defmodule Nplusone.Detection do
           source: String.t() | nil,
           query: String.t(),
           count: pos_integer(),
-          call_site: Exception.stacktrace_entry() | nil,
+          call_site: Exception.stacktrace_entry() | :unknown | nil,
           scope: String.t() | nil
         }
 
@@ -27,9 +29,11 @@ defmodule Nplusone.Detection do
     scope = if d.scope, do: " in #{d.scope}", else: ""
 
     site =
-      if d.call_site,
-        do: Exception.format_stacktrace_entry(d.call_site),
-        else: "(call site unknown: set stacktrace: true in the repo config)"
+      case d.call_site do
+        nil -> "(call site unknown: set stacktrace: true in the repo config)"
+        :unknown -> "(call site unknown: the repo call was a tail call in a spawned process)"
+        entry -> Exception.format_stacktrace_entry(entry)
+      end
 
     """
     N+1 query: ran #{d.count} times with different params#{scope}
