@@ -106,4 +106,69 @@ defmodule NplusoneTest do
 
     assert log =~ "in Oban job MyApp.Worker"
   end
+
+  describe "bugs" do
+    test "sample_rate 1.0 does not advance the caller's :rand state" do
+      :rand.seed(:exsss, 42)
+      expected = :rand.uniform(1_000_000)
+      :rand.seed(:exsss, 42)
+      Nplusone.scope(fn -> :ok end)
+      assert :rand.uniform(1_000_000) == expected
+    end
+
+    test "a failing :mode callback is logged, not raised, and handlers stay attached" do
+      log =
+        capture_log(fn ->
+          assert Nplusone.scope(&Blog.list_posts_with_comments/0, mode: fn _ -> raise "boom" end)
+        end)
+
+      assert log =~ "boom"
+
+      Nplusone.attach(event_prefix: [:my_app, :repo], mode: fn _ -> raise "boom" end)
+
+      try do
+        capture_log(fn ->
+          :telemetry.span([:oban, :job], %{job: %{worker: "W"}}, fn ->
+            {Blog.list_posts_with_comments(), %{}}
+          end)
+        end)
+
+        ids = Enum.map(:telemetry.list_handlers([:oban, :job]), & &1.id)
+        assert {Nplusone, :span} in ids
+      after
+        Nplusone.attach(event_prefix: [:my_app, :repo])
+      end
+    end
+
+    test "the hint does not print an empty table name" do
+      d = %Nplusone.Detection{query: ~s|SELECT 1 FROM x WHERE (x."id" = $1)|, count: 3}
+      assert Nplusone.Detection.format(d) =~ "hint: the query runs once per item"
+    end
+
+    test "a scope keeps a bounded number of distinct queries" do
+      Nplusone.scope(fn ->
+        for i <- 1..1100, do: Repo.query!("SELECT #{i}")
+        assert map_size(Process.get({Nplusone, :scope}).groups) == 1000
+      end)
+    end
+
+    test "scope/2 that fails to start keeps the outer scope" do
+      Nplusone.Plug.call(Plug.Test.conn(:get, "/"), [])
+      outer = Process.get({Nplusone, :scope})
+      Nplusone.detach()
+
+      try do
+        assert_raise ArgumentError, fn -> Nplusone.scope(fn -> :ok end) end
+        assert Process.get({Nplusone, :scope}) == outer
+      after
+        Nplusone.attach(event_prefix: [:my_app, :repo])
+      end
+    end
+
+    test "unknown options and bad values raise" do
+      assert_raise ArgumentError, fn -> Nplusone.scope(fn -> :ok end, treshold: 5) end
+      assert_raise ArgumentError, fn -> Nplusone.scope(fn -> :ok end, mode: :raises) end
+      assert_raise ArgumentError, fn -> Nplusone.attach(event_prefix: [:a], scopes: [:ecto]) end
+    end
+  end
 end
