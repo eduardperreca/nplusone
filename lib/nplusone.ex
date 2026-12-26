@@ -121,9 +121,9 @@ defmodule Nplusone do
   def scope(fun, opts \\ []) when is_function(fun, 0) do
     opts = validate_scope_opts!(opts)
     outer = Process.delete(@state)
-    start(:explicit, opts[:label], opts)
 
     try do
+      start(:explicit, opts[:label], opts)
       fun.()
     catch
       kind, reason ->
