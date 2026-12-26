@@ -51,7 +51,8 @@ defmodule Nplusone.Detection do
   def hint(%__MODULE__{source: nil}), do: generic_hint()
 
   def hint(%__MODULE__{source: source, query: query}) do
-    case Regex.run(~r/ WHERE \(\w+\."(\w+)" = \$1\)/, query) do
+    # Postgres writes "col" = $1, MySQL `col` = ?, SQLite "col" = ?.
+    case Regex.run(~r/ WHERE \(\w+\.["`](\w+)["`] = (?:\$1|\?)\)/, query) do
       [_, "id"] ->
         "hint: #{source} is fetched one id at a time. Preload the association, " <>
           "or load all rows in one query with where: x.id in ^ids."

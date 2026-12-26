@@ -168,6 +168,21 @@ defmodule NplusoneTest do
       end
     end
 
+    test "hints understand MySQL and SQLite placeholders" do
+      mysql = %Nplusone.Detection{
+        source: "comments",
+        query: "SELECT c0.`id` FROM `comments` AS c0 WHERE (c0.`post_id` = ?)"
+      }
+
+      sqlite = %Nplusone.Detection{
+        source: "posts",
+        query: ~s|SELECT p0."id" FROM "posts" AS p0 WHERE (p0."id" = ?)|
+      }
+
+      assert Nplusone.Detection.hint(mysql) =~ "one post_id at a time"
+      assert Nplusone.Detection.hint(sqlite) =~ "one id at a time"
+    end
+
     test "the hint does not print an empty table name" do
       d = %Nplusone.Detection{query: ~s|SELECT 1 FROM x WHERE (x."id" = $1)|, count: 3}
       assert Nplusone.Detection.format(d) =~ "hint: the query runs once per item"
