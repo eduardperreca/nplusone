@@ -52,8 +52,7 @@ defmodule Nplusone do
     :myxql,
     :tds,
     :ecto_sqlite3,
-    :exqlite,
-    :nplusone
+    :exqlite
   ]
 
   @span_prefixes %{

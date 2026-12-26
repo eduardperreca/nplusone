@@ -45,13 +45,13 @@ defmodule Nplusone.Detection do
   defp hint(%{source: source, query: query}) do
     case Regex.run(~r/ WHERE \(\w+\."(\w+)" = \$1\)/, query) do
       [_, "id"] ->
-        "hint: #{source} rows are fetched one id at a time. Preload the association, " <>
-          "or fetch them in one query with where: x.id in ^ids."
+        "hint: #{source} is fetched one id at a time. Preload the association, " <>
+          "or load all rows in one query with where: x.id in ^ids."
 
       [_, column] ->
         if String.ends_with?(column, "_id") do
-          "hint: #{source} is loaded once per #{column}. Preload the association " <>
-            "(Repo.preload/2, or preload: in the first query) to load it in one query."
+          "hint: #{source} is loaded one #{column} at a time. Preload the association " <>
+            "with Repo.preload/2, or preload: in the first query."
         else
           generic_hint()
         end

@@ -9,6 +9,7 @@ defmodule Nplusone.MixProject do
       app: :nplusone,
       version: @version,
       elixir: "~> 1.15",
+      elixirc_paths: if(Mix.env() == :test, do: ["lib", "test/support"], else: ["lib"]),
       deps: deps(),
       description:
         "Detect N+1 queries in Ecto from repo telemetry, per request, LiveView event, Oban job or test.",
