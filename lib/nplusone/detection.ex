@@ -42,6 +42,8 @@ defmodule Nplusone.Detection do
     """
   end
 
+  defp hint(%{source: nil}), do: generic_hint()
+
   defp hint(%{source: source, query: query}) do
     case Regex.run(~r/ WHERE \(\w+\."(\w+)" = \$1\)/, query) do
       [_, "id"] ->
