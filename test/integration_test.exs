@@ -58,6 +58,18 @@ defmodule Nplusone.IntegrationTest do
       end
     end
 
+    test "assign_async work is counted while an explicit scope is open" do
+      error =
+        assert_raise Nplusone.Error, fn ->
+          Nplusone.assert_no_n_plus_one(fn ->
+            {:ok, view, _html} = live(build_conn(), "/posts?async=n1")
+            render_async(view)
+          end)
+        end
+
+      assert Exception.message(error) =~ "list_posts_with_comments"
+    end
+
     test "the disconnected mount is part of the request's plug scope" do
       log = capture_log(fn -> get(build_conn(), "/posts?n1=mount") end)
       assert log =~ "N+1 query: ran 3 times with different params in GET /posts"

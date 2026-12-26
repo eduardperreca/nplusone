@@ -11,7 +11,17 @@ defmodule MyAppWeb.PostsLive do
         do: Blog.list_posts_with_comments(),
         else: Blog.list_posts_preloaded()
 
-    {:ok, assign(socket, posts: posts)}
+    socket = assign(socket, posts: posts)
+
+    socket =
+      if params["async"] == "n1",
+        do:
+          assign_async(socket, :async_posts, fn ->
+            {:ok, %{async_posts: Blog.list_posts_with_comments()}}
+          end),
+        else: socket
+
+    {:ok, socket}
   end
 
   @impl true
