@@ -85,6 +85,12 @@ defmodule NplusoneTest do
     assert log =~ "comments is loaded one post_id at a time"
   end
 
+  test "scope/2 inside a leftover plug scope still reports" do
+    # A request that raised before sending leaves its scope open.
+    Nplusone.Plug.call(Plug.Test.conn(:get, "/boom"), [])
+    assert [_] = detect(&Blog.list_posts_with_comments/0)
+  end
+
   test "queries outside a scope are ignored" do
     assert capture_log(&Blog.list_posts_with_comments/0) == ""
   end

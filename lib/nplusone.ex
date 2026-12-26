@@ -107,25 +107,29 @@ defmodule Nplusone do
   Runs `fun` as one scope and reports N+1 queries when it returns.
 
   Takes the options listed in the module docs, plus `:label`, a string shown
-  in the report. When called inside another scope, the outer scope keeps
-  counting and its options apply.
+  in the report. Inside another scope it still runs as its own scope, and its
+  queries are not counted in the outer one.
 
       Nplusone.scope(fn -> MyApp.Reports.build(id) end, label: "monthly report")
   """
   @spec scope((-> result), keyword()) :: result when result: var
   def scope(fun, opts \\ []) when is_function(fun, 0) do
+    outer = Process.delete(@state)
     start(:explicit, opts[:label], opts)
 
     try do
       fun.()
     catch
       kind, reason ->
-        finish(false)
+        Process.delete(@state)
         :erlang.raise(kind, reason, __STACKTRACE__)
     else
       result ->
-        finish()
+        state = Process.delete(@state)
+        if state && state.sampled, do: report(state)
         result
+    after
+      if outer, do: Process.put(@state, outer)
     end
   end
 
@@ -178,7 +182,7 @@ defmodule Nplusone do
   end
 
   @doc false
-  def finish(report? \\ true) do
+  def finish do
     case Process.get(@state) do
       nil ->
         :ok
@@ -189,7 +193,7 @@ defmodule Nplusone do
 
       state ->
         Process.delete(@state)
-        if report? and state.sampled, do: report(state), else: :ok
+        if state.sampled, do: report(state), else: :ok
     end
   end
 

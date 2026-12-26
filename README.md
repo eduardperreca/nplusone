@@ -130,7 +130,9 @@ Scopes:
 - Oban: each job, through `[:oban, :job, ...]` events.
 - `Nplusone.scope/2` and `Nplusone.assert_no_n_plus_one/2`.
 
-A scope opened inside another one is merged into the outer scope.
+A Plug, LiveView or Oban scope opened inside another scope is merged into
+the outer one. `scope/2` and `assert_no_n_plus_one/2` always run as their own
+scope.
 
 ## Limits
 
