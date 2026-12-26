@@ -172,7 +172,7 @@ defmodule Nplusone do
               label: label,
               opts: opts,
               depth: 0,
-              sampled: :rand.uniform() < opts[:sample_rate],
+              sampled: sampled?(opts[:sample_rate]),
               groups: %{}
             })
         end
@@ -180,6 +180,11 @@ defmodule Nplusone do
 
     :ok
   end
+
+  # Calling :rand seeds or advances the caller's own :rand state, which can
+  # change the results of code that seeds it, so only call it when sampling.
+  defp sampled?(rate) when rate >= 1, do: true
+  defp sampled?(rate), do: :rand.uniform() < rate
 
   @doc false
   def finish do
