@@ -1,0 +1,35 @@
+defmodule Nplusone.MixProject do
+  use Mix.Project
+
+  @version "0.1.0"
+  @source_url "https://github.com/eduardperreca/nplusone"
+
+  def project do
+    [
+      app: :nplusone,
+      version: @version,
+      elixir: "~> 1.15",
+      deps: deps(),
+      description: "Detect N+1 queries in Ecto from repo telemetry, per request, LiveView event, Oban job or test.",
+      package: [licenses: ["MIT"], links: %{"GitHub" => @source_url}],
+      docs: [
+        main: "readme",
+        extras: ["README.md", "CHANGELOG.md"],
+        source_url: @source_url,
+        source_ref: "v#{@version}"
+      ]
+    ]
+  end
+
+  def application, do: [extra_applications: [:logger]]
+
+  defp deps do
+    [
+      {:telemetry, "~> 1.0"},
+      {:plug, "~> 1.14", optional: true},
+      {:ecto_sql, "~> 3.10", only: :test},
+      {:postgrex, ">= 0.0.0", only: :test},
+      {:ex_doc, ">= 0.0.0", only: :dev, runtime: false}
+    ]
+  end
+end
