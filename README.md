@@ -11,7 +11,7 @@ that did it:
 ```
 [warning] N+1 query: ran 5 times with different params in GET /posts
 
-    (nplusone 0.1.0) test/support/blog.ex:30: anonymous fn/1 in MyApp.Blog.list_posts_with_comments/0
+    (nplusone 0.2.0) test/support/blog.ex:34: anonymous fn/1 in MyApp.Blog.list_posts_with_comments/0
 
     SELECT c0."id", c0."body", c0."post_id" FROM "comments" AS c0 WHERE (c0."post_id" = $1)
 
@@ -19,18 +19,18 @@ hint: comments is loaded one post_id at a time. Preload the association with Rep
 ```
 
 That is real output from this repo's test suite. It works for Phoenix
-requests, LiveView callbacks, Oban jobs and tests, in dev and test, and in
-production with sampling.
+requests, LiveView callbacks, Oban jobs and tests, including queries made from
+`Task`s they start, in dev and test, and in production with sampling.
 
 ## Install
 
 ```elixir
 # mix.exs
-{:nplusone, "~> 0.1"}
+{:nplusone, "~> 0.2"}
 ```
 
 ```elixir
-# lib/my_app_web/endpoint.ex, before the router
+# lib/my_app_web/endpoint.ex, on the line before `plug MyAppWeb.Router`
 plug Nplusone.Plug
 ```
 
@@ -55,6 +55,12 @@ config :my_app, MyApp.Repo, stacktrace: true
 
 Without it you still get the query and the count, but not the file and line.
 
+Needs Elixir 1.17+ and OTP 26.2+.
+
+Put the plug right before the router, after `Plug.Parsers`. Phoenix closes
+the scope even when the router raises, but not when a plug between
+`Nplusone.Plug` and the router does.
+
 ## Usage
 
 ### Tests
@@ -66,8 +72,17 @@ end
 ```
 
 It raises `Nplusone.Error` with the same message as above and returns what the
-function returns. To fail every request in the test suite instead, attach with
-`mode: :raise` in `test_helper.exs`.
+function returns. LiveViews and Oban jobs work the same way:
+
+```elixir
+{:ok, view, _html} = Nplusone.assert_no_n_plus_one(fn -> live(conn, ~p"/posts") end)
+Nplusone.assert_no_n_plus_one(fn -> render_click(view, "load_more") end)
+Nplusone.assert_no_n_plus_one(fn -> perform_job(MyApp.Worker, %{id: 1}) end)
+```
+
+The first line checks both the disconnected render and the connected mount,
+which runs in the LiveView's own process. To fail every request in the test
+suite instead, attach with `mode: :raise` in `test_helper.exs`.
 
 ### Your own scopes
 
@@ -119,17 +134,24 @@ allow: [~s|FROM "settings"|, {MyApp.Cache, :warm}]
 
 Each query's telemetry event runs in the process that made the query. Inside
 a scope, nplusone keeps a count in the process dictionary keyed by repo, SQL
-text and call site. Ecto sends parameters separately (`$1`), so a loop
+text and call site. A process started inside a scope (`Task.async`,
+`Task.async_stream`, Ecto's parallel preloads, a LiveView under test) has the
+scope's process in `$callers`; its queries are counted in an ETS table and
+added to the scope when it ends. Ecto sends parameters separately (`$1`), so a loop
 produces the same SQL text every time. When the scope ends, a query is
 reported if it ran at least `threshold` times and with more than one set of
 parameters. The last rule comes from Ruby's Prosopite: the same query with the
 same params over and over is a caching question, not an N+1.
 
+The cost per query, measured on an M-series laptop: about 0.05 µs outside a
+scope and 0.5 µs inside one.
+
 Scopes:
 
 - `Nplusone.Plug`: from the plug to just before the response is sent.
-- LiveView: `mount`, `handle_params`, `handle_event`, and LiveComponent
-  `update` and `handle_event`, through Phoenix's telemetry events.
+- LiveView: `mount`, `handle_params`, `handle_event`, `render`, and
+  LiveComponent `update` and `handle_event`, through Phoenix's telemetry
+  events.
 - Oban: each job, through `[:oban, :job, ...]` events.
 - `Nplusone.scope/2` and `Nplusone.assert_no_n_plus_one/2`.
 
@@ -139,25 +161,29 @@ scope.
 
 ## Limits
 
-- Queries in other processes are not counted. That includes `Task.async`,
-  `Task.async_stream`, LiveView `assign_async` and parallel preloads. In
-  LiveView tests the connected mount runs in the LiveView process, so
-  `assert_no_n_plus_one(fn -> live(conn, path) end)` only checks the
-  disconnected render; the connected one is checked by the LiveView scope
-  with the attach options.
+- Queries from a spawned process count only while the scope that started it
+  is open. `Task.async` plus `Task.await`, `Task.async_stream` and parallel
+  preloads are covered. `assign_async`, `start_async` and `Task.start` usually
+  finish after the callback has returned, so they are not.
+- If a function run in a `Task` ends with the repo call, its own frame is gone
+  from the stacktrace (a tail call), and the call site shows as unknown.
+- LiveView `handle_info` and `terminate` have no telemetry events, so they are
+  not scopes. Wrap the code in `scope/2` if you need them checked.
 - `:raise` mode only raises in the Plug, `scope/2` and
   `assert_no_n_plus_one/2`. LiveView and Oban scopes are closed from a
   telemetry handler, where an exception would detach the handler without
   reaching your code, so they log instead.
 - Only `SELECT` and `WITH` queries are checked.
 - Values written into the query (`where: p.id == 1`, not `^id`) become part
-  of the SQL text, so each one counts as a different query.
+  of the SQL text, so each one counts as a different query. A scope keeps at
+  most 1,000 distinct queries, and spawned processes at most 100,000 rows in
+  total, so this can't use unbounded memory.
 - If a request raises before a response is sent, its scope is dropped.
 - Tested on Postgres. Other adapters should work but may render `in ^list`
   with one placeholder per item, so lists of different lengths are different
   queries.
-- Not in v0.1: detecting preloads that are never used, and fix suggestions
-  beyond the one-line hint.
+- Not in this version: detecting preloads that are never used, and fix
+  suggestions beyond the one-line hint.
 
 ## Compared to other libraries
 
@@ -170,10 +196,10 @@ scope.
   also uses telemetry, the process dictionary and a distinct-params check.
   At runtime it groups queries per process by time (a 2 second idle window)
   instead of by request, LiveView callback or job, and you supply the
-  reporting function and your app's module namespaces. Its test helper also
-  counts queries from processes started by the test, which nplusone does not
-  do yet. nplusone adds the Plug, LiveView and Oban scopes, log and raise
-  modes, sampling and the hint.
+  reporting function and your app's module namespaces. Its test helper counts
+  queries from processes started by the test; nplusone does that in every
+  scope, not only in tests. nplusone adds the Plug, LiveView and Oban scopes,
+  log and raise modes, sampling and the hint.
 
 ## License
 

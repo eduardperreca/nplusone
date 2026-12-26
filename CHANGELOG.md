@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.2.0 (2026-12-26)
+
+### Added
+
+- Queries from processes started inside a scope (`Task.async`, `Task.async_stream`, parallel preloads, a LiveView under test) count toward that scope, found through `$callers`. `assert_no_n_plus_one/2` around `live/2` now also checks the connected mount.
+- LiveView `render` is a scope.
+- Options are validated: unknown keys and bad values raise `ArgumentError`.
+- `Nplusone.Detection` `:call_site` can be `:unknown` when the stacktrace has no frame from your code.
+
+### Fixed
+
+- `:rand` was called on every scope, which changed the results of code that seeds `:rand` in the same process. It is now only called when `sample_rate` is below 1.0.
+- A `:mode` callback that raised failed the request, and inside a LiveView or Oban scope made telemetry detach the handler, which turned those scopes off until the next `attach/1`. The error is now logged.
+- `attach/1` with a bad option detached the existing handlers before failing.
+- `scope/2` lost an enclosing scope when it failed to start.
+- A long scope running queries with values written into the SQL could grow without bound. A scope now keeps at most 1,000 distinct queries.
+- The hint printed an empty table name for queries without a source.
+
+### Changed
+
+- The module-to-app lookup that finds the call site is cached. It cost about 16 µs per stack frame.
+- Requires Elixir 1.17 and OTP 26.2.
+
+
 ## v0.1.0 (2026-12-26)
 
 First release.
