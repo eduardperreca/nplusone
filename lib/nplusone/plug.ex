@@ -12,7 +12,7 @@ if Code.ensure_loaded?(Plug.Conn) do
     @behaviour Plug
 
     @impl true
-    def init(opts), do: opts
+    def init(opts), do: Nplusone.validate_scope_opts!(opts)
 
     @impl true
     def call(conn, opts) do

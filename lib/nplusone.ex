@@ -74,22 +74,27 @@ defmodule Nplusone do
   """
   @spec attach(keyword()) :: :ok
   def attach(opts) do
-    {prefix, opts} = Keyword.pop!(opts, :event_prefix)
-    {scopes, opts} = Keyword.pop(opts, :scopes, [:live_view, :oban])
-    detach()
-    :persistent_term.put(@config, Keyword.merge(@defaults, opts))
+    opts =
+      check!(Keyword.validate!(opts, [:event_prefix, scopes: [:live_view, :oban]] ++ @defaults))
+
+    {prefix, opts} = Keyword.pop(opts, :event_prefix)
+    {scopes, opts} = Keyword.pop(opts, :scopes)
+    prefix || raise ArgumentError, "the :event_prefix option is required"
 
     prefixes = if match?([[_ | _] | _], prefix), do: prefix, else: [prefix]
     query_events = Enum.map(prefixes, &(&1 ++ [:query]))
-
-    :ok =
-      :telemetry.attach_many({__MODULE__, :query}, query_events, &__MODULE__.handle_query/4, nil)
 
     span_events =
       for scope <- scopes,
           prefix <- Map.fetch!(@span_prefixes, scope),
           suffix <- [:start, :stop, :exception],
           do: prefix ++ [suffix]
+
+    detach()
+    :persistent_term.put(@config, opts)
+
+    :ok =
+      :telemetry.attach_many({__MODULE__, :query}, query_events, &__MODULE__.handle_query/4, nil)
 
     :ok = :telemetry.attach_many({__MODULE__, :span}, span_events, &__MODULE__.handle_span/4, nil)
   end
@@ -114,6 +119,7 @@ defmodule Nplusone do
   """
   @spec scope((-> result), keyword()) :: result when result: var
   def scope(fun, opts \\ []) when is_function(fun, 0) do
+    opts = validate_scope_opts!(opts)
     outer = Process.delete(@state)
     start(:explicit, opts[:label], opts)
 
@@ -180,6 +186,30 @@ defmodule Nplusone do
 
     :ok
   end
+
+  @doc false
+  def validate_scope_opts!(opts) do
+    check!(Keyword.validate!(opts, [:threshold, :mode, :sample_rate, :allow, :label]))
+  end
+
+  defp check!(opts) do
+    for {key, value} <- opts, not valid?(key, value) do
+      raise ArgumentError, "invalid value for #{inspect(key)}: #{inspect(value)}"
+    end
+
+    opts
+  end
+
+  defp valid?(:event_prefix, value), do: is_list(value) and value != []
+
+  defp valid?(:scopes, value),
+    do: is_list(value) and Enum.all?(value, &is_map_key(@span_prefixes, &1))
+
+  defp valid?(:threshold, value), do: is_integer(value) and value >= 2
+  defp valid?(:mode, value), do: value in [:log, :raise] or is_function(value, 1)
+  defp valid?(:sample_rate, value), do: is_number(value) and value >= 0 and value <= 1
+  defp valid?(:allow, value), do: is_list(value)
+  defp valid?(:label, value), do: is_nil(value) or is_binary(value)
 
   # Calling :rand seeds or advances the caller's own :rand state, which can
   # change the results of code that seeds it, so only call it when sampling.
