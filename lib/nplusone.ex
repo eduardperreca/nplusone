@@ -37,6 +37,8 @@ defmodule Nplusone do
   @state {__MODULE__, :scope}
   @config {__MODULE__, :config}
 
+  @max_groups 1000
+
   @defaults [threshold: 3, mode: :log, sample_rate: 1.0, allow: []]
 
   # Frames from these apps are never the call site.
@@ -246,11 +248,16 @@ defmodule Nplusone do
           %{^key => group} ->
             %{group | count: group.count + 1, varied: group.varied or group.params != params}
 
+          # Queries with values written into the SQL are all different, so a
+          # long job could grow this map without bound. Stop adding keys.
+          groups when map_size(groups) >= @max_groups ->
+            nil
+
           _ ->
             %{count: 1, params: params, varied: false, source: metadata[:source]}
         end
 
-      Process.put(@state, %{state | groups: Map.put(state.groups, key, group)})
+      if group, do: Process.put(@state, %{state | groups: Map.put(state.groups, key, group)})
     end
 
     :ok
