@@ -1,6 +1,24 @@
 defmodule Nplusone do
   @moduledoc """
-  Detects N+1 queries in Ecto.
+  Detects N+1 queries in Ecto, and tells you the line that ran them.
+
+      # config/dev.exs
+      config :nplusone, attach: [event_prefix: [:my_app, :repo]]
+      config :my_app, MyApp.Repo, stacktrace: true
+
+  New here? Start with [Getting started](getting_started.md).
+
+  ## Public API
+
+    * `attach/1` and `detach/0` - turn detection on and off
+    * `scope/2` - check a block of code
+    * `assert_no_n_plus_one/2` - fail a test that runs an N+1
+    * `Nplusone.Plug` - check each request
+    * `Nplusone.ExUnit` - summary and baseline for a whole test suite
+    * `Nplusone.DashboardPage` - show detections in Phoenix LiveDashboard
+    * `Nplusone.Detection` - what is reported
+
+  ## Overview
 
   Nplusone listens to the repo's `[..., :query]` telemetry event and counts
   queries per process inside a scope: a Plug request (`Nplusone.Plug`), a
