@@ -14,8 +14,9 @@ defmodule Nplusone do
 
   ## Options
 
-  Given to `attach/1`. All but `:event_prefix` and `:scopes` can also be
-  given to `scope/2`, `assert_no_n_plus_one/2` and `Nplusone.Plug`.
+  Given to `attach/1`. All but `:event_prefix`, `:scopes` and `:dashboard`
+  can also be given to `scope/2`, `assert_no_n_plus_one/2` and
+  `Nplusone.Plug`.
 
     * `:event_prefix` (required) - the repo's telemetry prefix, for example
       `[:my_app, :repo]`. Pass a list of prefixes to watch several repos.
@@ -32,6 +33,8 @@ defmodule Nplusone do
     * `:scopes` - telemetry-driven scopes to enable. Default
       `[:live_view, :oban]`. Attaching to events of a library you don't
       use costs nothing.
+    * `:dashboard` - keep the last 100 detections in memory for
+      `Nplusone.DashboardPage`. Default `false`.
   """
 
   require Logger
@@ -76,7 +79,12 @@ defmodule Nplusone do
   @spec attach(keyword()) :: :ok
   def attach(opts) do
     opts =
-      check!(Keyword.validate!(opts, [:event_prefix, scopes: [:live_view, :oban]] ++ @defaults))
+      check!(
+        Keyword.validate!(
+          opts,
+          [:event_prefix, scopes: [:live_view, :oban], dashboard: false] ++ @defaults
+        )
+      )
 
     {prefix, opts} = Keyword.pop(opts, :event_prefix)
     {scopes, opts} = Keyword.pop(opts, :scopes)
@@ -241,6 +249,7 @@ defmodule Nplusone do
   defp valid?(:scopes, value),
     do: is_list(value) and Enum.all?(value, &is_map_key(@span_prefixes, &1))
 
+  defp valid?(:dashboard, value), do: is_boolean(value)
   defp valid?(:threshold, value), do: is_integer(value) and value >= 2
   defp valid?(:mode, value), do: value in [:log, :raise] or is_function(value, 1)
   defp valid?(:sample_rate, value), do: is_number(value) and value >= 0 and value <= 1
@@ -372,8 +381,7 @@ defmodule Nplusone do
       end
       |> Enum.sort_by(& &1.count, :desc)
 
-    if detections != [] and :persistent_term.get(Nplusone.ExUnit, false),
-      do: Nplusone.ExUnit.record(detections)
+    if detections != [], do: keep(detections, opts)
 
     case opts[:mode] do
       _ when detections == [] ->
@@ -393,6 +401,12 @@ defmodule Nplusone do
   end
 
   defp report(_unsampled_or_nil), do: :ok
+
+  # For the end-of-suite summary and the dashboard page, when they are on.
+  defp keep(detections, opts) do
+    if :persistent_term.get(Nplusone.ExUnit, false), do: Nplusone.ExUnit.record(detections)
+    if opts[:dashboard], do: Store.remember(detections)
+  end
 
   # A reporting callback that fails (say, the error tracker is down) must not
   # fail the request or job, nor make telemetry detach the span handler.

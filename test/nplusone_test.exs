@@ -222,10 +222,23 @@ defmodule NplusoneTest do
       end
     end
 
+    test "the dashboard keeps the last 100 detections, newest first" do
+      on_exit(&Nplusone.Store.clear_recent/0)
+
+      for n <- 1..150,
+          do: Nplusone.Store.remember([%Nplusone.Detection{query: "SELECT #{n}", count: 3}])
+
+      recent = Nplusone.Store.recent()
+      assert length(recent) == 100
+      assert [{%{query: "SELECT 150"}, _} | _] = recent
+      assert {%{query: "SELECT 51"}, _} = List.last(recent)
+    end
+
     test "unknown options and bad values raise" do
       assert_raise ArgumentError, fn -> Nplusone.scope(fn -> :ok end, treshold: 5) end
       assert_raise ArgumentError, fn -> Nplusone.scope(fn -> :ok end, mode: :raises) end
       assert_raise ArgumentError, fn -> Nplusone.attach(event_prefix: [:a], scopes: [:ecto]) end
+      assert_raise ArgumentError, fn -> Nplusone.attach(event_prefix: [:a], dashboard: :yes) end
     end
   end
 
