@@ -157,6 +157,25 @@ Nplusone.attach(
 `stacktrace: true` makes Ecto capture a stacktrace on every query, sampled or
 not; leave it off in production if that cost matters to you.
 
+### LiveDashboard
+
+With [phoenix_live_dashboard](https://hex.pm/packages/phoenix_live_dashboard),
+nplusone can keep the last 100 detections in memory and show them on a
+dashboard page, with the scope, call site, SQL, count, hint and time, and a
+button to clear them:
+
+```elixir
+# lib/my_app_web/router.ex
+live_dashboard "/dashboard", additional_pages: [nplusone: Nplusone.DashboardPage]
+
+# config/dev.exs
+config :nplusone, attach: [event_prefix: [:my_app, :repo], dashboard: true]
+```
+
+Without `dashboard: true` nothing is kept. The page doesn't replace `:mode`:
+detections are still logged, raised or passed to your function. Each node
+keeps its own; the page shows the node selected in the dashboard.
+
 ### Options
 
 | Option | Default | |
@@ -167,9 +186,10 @@ not; leave it off in production if that cost matters to you.
 | `:sample_rate` | `1.0` | fraction of scopes to check |
 | `:allow` | `[]` | see below |
 | `:scopes` | `[:live_view, :oban]` | telemetry scopes to enable |
+| `:dashboard` | `false` | keep detections for `Nplusone.DashboardPage` |
 
-All but `:event_prefix` and `:scopes` can also be passed to `Nplusone.Plug`,
-`scope/2` and `assert_no_n_plus_one/2`.
+All but `:event_prefix`, `:scopes` and `:dashboard` can also be passed to
+`Nplusone.Plug`, `scope/2` and `assert_no_n_plus_one/2`.
 
 `:allow` takes strings and regexes, matched against the SQL, and modules,
 `{module, function}` or `{module, function, arity}`, matched against the call
