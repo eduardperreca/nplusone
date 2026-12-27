@@ -28,23 +28,24 @@ defmodule Nplusone.Detection do
   def format(%__MODULE__{} = d) do
     scope = if d.scope, do: " in #{d.scope}", else: ""
 
-    site =
-      case d.call_site do
-        nil -> "(call site unknown: set stacktrace: true in the repo config)"
-        :unknown -> "(call site unknown: the repo call was a tail call in a spawned process)"
-        entry -> Exception.format_stacktrace_entry(entry)
-      end
-
     """
     N+1 query: ran #{d.count} times with different params#{scope}
 
-        #{site}
+        #{site(d.call_site)}
 
         #{d.query}
 
     #{hint(d)}\
     """
   end
+
+  @doc false
+  def site(nil), do: "(call site unknown: set stacktrace: true in the repo config)"
+
+  def site(:unknown),
+    do: "(call site unknown: the repo call was a tail call in a spawned process)"
+
+  def site(entry), do: Exception.format_stacktrace_entry(entry)
 
   @doc "The one-line hint at the end of `format/1`."
   @spec hint(t()) :: String.t()

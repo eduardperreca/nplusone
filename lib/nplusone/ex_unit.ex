@@ -59,7 +59,7 @@ defmodule Nplusone.ExUnit do
     more = if length(tests) > 5, do: "\n      and #{length(tests) - 5} more", else: ""
 
     [
-      "\n  #{site(first.call_site)}\n    #{query}\n",
+      "\n  #{Nplusone.Detection.site(first.call_site)}\n    #{query}\n",
       "    found #{plural(length(seen), "time")}, up to #{max} queries each",
       if(tests == [], do: "", else: ", in:"),
       Enum.map(Enum.take(tests, 5), fn {module, name} -> "\n      #{inspect(module)} #{name}" end),
@@ -67,10 +67,6 @@ defmodule Nplusone.ExUnit do
       "\n    #{Nplusone.Detection.hint(first)}\n"
     ]
   end
-
-  defp site(nil), do: "(call site unknown: set stacktrace: true in the repo config)"
-  defp site(:unknown), do: "(call site unknown)"
-  defp site(entry), do: Exception.format_stacktrace_entry(entry)
 
   defp plural(n, one, many \\ nil), do: "#{n} #{if n == 1, do: one, else: many || one <> "s"}"
 

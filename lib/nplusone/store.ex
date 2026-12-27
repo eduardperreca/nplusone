@@ -1,6 +1,6 @@
 defmodule Nplusone.Store do
   @moduledoc false
-  # Owns two public ETS tables:
+  # Owns three public ETS tables:
   #
   #   * Nplusone.Calls holds queries made by processes spawned inside a scope
   #     (Task, Task.async_stream, ...). Those processes cannot write to the
