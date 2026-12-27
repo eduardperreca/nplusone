@@ -7,6 +7,7 @@
     plug: 2,
     pipe_through: 1,
     live: 2,
+    live_dashboard: 2,
     socket: 3,
     schema: 2,
     field: 2,

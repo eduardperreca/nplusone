@@ -77,6 +77,35 @@ defmodule Nplusone.IntegrationTest do
     end
   end
 
+  describe "LiveDashboard page" do
+    test "lists recent N+1 queries and clears them" do
+      Nplusone.attach(event_prefix: [:my_app, :repo], dashboard: true)
+
+      try do
+        capture_log(fn ->
+          Nplusone.scope(&MyApp.Blog.list_posts_with_comments/0, label: "posts report")
+        end)
+
+        {:ok, view, html} = live(build_conn(), "/dashboard/nplusone")
+        assert html =~ "posts report"
+        assert html =~ "test/support/blog.ex:"
+        assert html =~ "AS c0 WHERE (c0."
+        assert html =~ "comments is loaded one post_id at a time"
+
+        html = view |> element("button", "Clear") |> render_click()
+        refute html =~ "posts report"
+      after
+        Nplusone.Store.clear_recent()
+        Nplusone.attach(event_prefix: [:my_app, :repo])
+      end
+    end
+
+    test "nothing is kept without dashboard: true" do
+      capture_log(fn -> Nplusone.scope(&MyApp.Blog.list_posts_with_comments/0) end)
+      assert Nplusone.Store.recent() == []
+    end
+  end
+
   describe "Oban" do
     @describetag :postgres
 

@@ -43,6 +43,7 @@ defmodule MyAppWeb.Router do
   @moduledoc false
   use Phoenix.Router
   import Phoenix.LiveView.Router
+  import Phoenix.LiveDashboard.Router
 
   pipeline :browser do
     plug :fetch_session
@@ -52,6 +53,7 @@ defmodule MyAppWeb.Router do
   scope "/" do
     pipe_through :browser
     live "/posts", MyAppWeb.PostsLive
+    live_dashboard "/dashboard", additional_pages: [nplusone: Nplusone.DashboardPage]
   end
 end
 

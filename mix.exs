@@ -12,7 +12,7 @@ defmodule Nplusone.MixProject do
       elixirc_paths: if(Mix.env() == :test, do: ["lib", "test/support"], else: ["lib"]),
       deps: deps(),
       dialyzer: [
-        plt_add_apps: [:plug, :ex_unit, :mix, :igniter],
+        plt_add_apps: [:plug, :ex_unit, :mix, :igniter, :phoenix_live_dashboard],
         plt_local_path: "plts",
         plt_core_path: "plts"
       ],
@@ -39,11 +39,11 @@ defmodule Nplusone.MixProject do
       {:telemetry, "~> 1.0"},
       {:plug, "~> 1.14", optional: true},
       {:igniter, "~> 0.6", optional: true},
+      {:phoenix_live_dashboard, "~> 0.8", optional: true},
       {:ecto_sql, "~> 3.10", only: :test},
       {:postgrex, ">= 0.0.0", only: :test},
       {:myxql, ">= 0.0.0", only: :test},
       {:ecto_sqlite3, ">= 0.0.0", only: :test},
-      {:phoenix_live_view, "~> 1.0", only: :test},
       {:lazy_html, ">= 0.1.0", only: :test},
       {:oban, "~> 2.19", only: :test},
       {:ex_doc, ">= 0.0.0", only: :dev, runtime: false},

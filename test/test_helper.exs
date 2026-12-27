@@ -28,6 +28,9 @@ Application.put_env(:nplusone, MyAppWeb.Endpoint,
   server: false
 )
 
+# LiveDashboard's own search and limit forms have no id.
+Application.put_env(:phoenix_live_view, :test_warnings, missing_form_id: :ignore)
+
 Application.put_env(:nplusone, Oban, repo: MyApp.Repo, testing: :manual)
 
 adapter = MyApp.Repo.__adapter__()
