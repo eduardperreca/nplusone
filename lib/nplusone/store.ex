@@ -1,6 +1,6 @@
 defmodule Nplusone.Store do
   @moduledoc false
-  # Owns three public ETS tables:
+  # Owns four public ETS tables:
   #
   #   * Nplusone.Calls holds queries made by processes spawned inside a scope
   #     (Task, Task.async_stream, ...). Those processes cannot write to the
@@ -11,6 +11,8 @@ defmodule Nplusone.Store do
   #     the end-of-suite summary.
   #   * Nplusone.Modules caches whether a module counts as application code,
   #     because :application.get_application/1 walks every loaded app.
+  #   * Nplusone.Recent keeps the last detections for Nplusone.DashboardPage,
+  #     written only when attached with dashboard: true.
   #
   # A row can outlive its scope if a spawned process writes after the scope
   # ended, or if the owner was killed. A sweep removes those every 30 seconds.
@@ -19,6 +21,9 @@ defmodule Nplusone.Store do
 
   @calls Nplusone.Calls
   @modules Nplusone.Modules
+  @recent Nplusone.Recent
+  # ponytail: fixed size; make it an option if 100 turns out too few.
+  @max_recent 100
   @owner {Nplusone, :owner}
   @max_rows 100_000
   @sweep_every 30_000
@@ -46,6 +51,7 @@ defmodule Nplusone.Store do
     :ets.new(@calls, [:ordered_set, :public, :named_table, write_concurrency: true])
     :ets.new(@modules, [:set, :public, :named_table, read_concurrency: true])
     :ets.new(Nplusone.Seen, [:duplicate_bag, :public, :named_table, write_concurrency: true])
+    :ets.new(@recent, [:set, :public, :named_table, write_concurrency: true])
     Process.send_after(self(), :sweep, @sweep_every)
     {:ok, nil}
   end
@@ -127,6 +133,34 @@ defmodule Nplusone.Store do
 
     :ets.select_delete(@calls, [{{{ref, :_, :_}, :_, :_, :_}, [], [true]}])
     rows
+  end
+
+  ## Recent detections, for the dashboard page
+
+  # A ring of @max_recent slots: {slot, sequence, detection, time}, plus a
+  # {:next, sequence} counter row.
+  def remember(detections) do
+    time = DateTime.utc_now()
+
+    for d <- detections do
+      n = :ets.update_counter(@recent, :next, 1, {:next, 0})
+      :ets.insert(@recent, {rem(n, @max_recent), n, d, time})
+    end
+
+    :ok
+  end
+
+  @doc "The remembered detections as `{detection, time}`, newest first."
+  def recent do
+    @recent
+    |> :ets.match_object({:_, :_, :_, :_})
+    |> Enum.sort_by(&elem(&1, 1), :desc)
+    |> Enum.map(fn {_slot, _n, d, time} -> {d, time} end)
+  end
+
+  def clear_recent do
+    :ets.delete_all_objects(@recent)
+    :ok
   end
 
   ## Module cache
