@@ -79,3 +79,5 @@ jobs:
       - run: mix dialyzer --format github
       - run: mix docs --warnings-as-errors
       - run: mix hex.build
+      - name: compile without optional deps (plug, igniter, phoenix_live_dashboard)
+        run: mix compile --no-optional-deps --warnings-as-errors
