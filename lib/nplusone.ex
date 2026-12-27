@@ -419,7 +419,8 @@ defmodule Nplusone do
   defp site_matches?(_entry, _site), do: false
 
   # Anonymous functions show up as :"-index/2-fun-0-"; match them as index/2.
-  defp enclosing({module, fun, arity, _location}) do
+  @doc false
+  def enclosing({module, fun, arity, _location}) do
     case Regex.run(~r/^-(.+?)\/(\d+)-/, Atom.to_string(fun)) do
       [_, name, arity] -> {module, name, String.to_integer(arity)}
       nil -> {module, Atom.to_string(fun), if(is_list(arity), do: length(arity), else: arity)}

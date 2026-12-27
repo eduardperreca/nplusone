@@ -120,6 +120,20 @@ defmodule NplusoneTest do
     end
   end
 
+  @tag :tmp_dir
+  test "a baseline file is written once, then new N+1s are reported", %{tmp_dir: dir} do
+    path = Path.join(dir, "baseline.exs")
+    detect(&Blog.list_comments_with_posts/0)
+
+    assert {:written, seen} = Nplusone.ExUnit.baseline(path)
+    entry = Enum.find(seen, &match?({"MyApp.Blog.list_comments_with_posts/0", _}, &1))
+    assert entry
+    assert {:checked, [], []} = Nplusone.ExUnit.baseline(path)
+
+    File.write!(path, inspect([{"MyApp.Gone.fixed/0", "SELECT 1"} | seen -- [entry]]))
+    assert {:checked, [^entry], [{"MyApp.Gone.fixed/0", _}]} = Nplusone.ExUnit.baseline(path)
+  end
+
   test "attaches from config when the app starts" do
     Nplusone.detach()
     Application.put_env(:nplusone, :attach, event_prefix: [:my_app, :repo], threshold: 4)

@@ -14,16 +14,95 @@ defmodule Nplusone.ExUnit do
 
   Test names are shown on Elixir 1.19 and later, where ExUnit labels each test
   process.
+
+  ## Baseline
+
+  To turn nplusone on in a suite that already has N+1 queries, and still
+  catch new ones, give it a baseline file:
+
+      Nplusone.ExUnit.start(baseline: "test/nplusone_baseline.exs")
+
+  If the file doesn't exist, the run writes every N+1 it saw to it. Commit it.
+  After that, the suite fails when it sees an N+1 that is not in the file,
+  and lists entries the run didn't see, which can be removed once fixed.
+  Entries are the enclosing function and the SQL, not the line, so editing
+  code above a query doesn't invalidate them. Delete the file to write it
+  again.
   """
 
   @table Nplusone.Seen
 
-  @doc "Records detections and prints the summary when the suite ends."
-  @spec start() :: :ok
-  def start do
+  @doc """
+  Records detections and prints the summary when the suite ends.
+
+  Options: `:baseline`, a path, see "Baseline" above.
+  """
+  @spec start(keyword()) :: :ok
+  def start(opts \\ []) do
+    opts = Keyword.validate!(opts, [:baseline])
     :persistent_term.put(__MODULE__, true)
-    ExUnit.after_suite(fn _result -> IO.write(summary()) end)
+
+    ExUnit.after_suite(fn _result ->
+      IO.write(summary())
+      if path = opts[:baseline], do: report_baseline(path, baseline(path))
+    end)
   end
+
+  @doc false
+  # Writes the baseline if it's missing, or compares the run with it.
+  def baseline(path) do
+    seen =
+      @table
+      |> :ets.tab2list()
+      |> Enum.map(fn {_, d, _} -> baseline_entry(d) end)
+      |> Enum.uniq()
+      |> Enum.sort()
+
+    if File.exists?(path) do
+      {known, _binding} = Code.eval_file(path)
+      {:checked, seen -- known, known -- seen}
+    else
+      term = inspect(seen, limit: :infinity, printable_limit: :infinity)
+
+      File.write!(path, [
+        "# N+1 queries known to nplusone. Delete the file to write it again.\n",
+        Code.format_string!(term),
+        "\n"
+      ])
+
+      {:written, seen}
+    end
+  end
+
+  defp baseline_entry(%{call_site: {_, _, _, _} = site, query: query}) do
+    {module, name, arity} = Nplusone.enclosing(site)
+    {"#{inspect(module)}.#{name}/#{arity}", query}
+  end
+
+  defp baseline_entry(%{query: query}), do: {"unknown", query}
+
+  defp report_baseline(path, {:written, seen}),
+    do:
+      IO.puts("\nnplusone: wrote #{plural(length(seen), "N+1 query", "N+1 queries")} to #{path}")
+
+  defp report_baseline(path, {:checked, new, gone}) do
+    if gone != [] do
+      IO.puts("\nnplusone: not seen in this run, remove from #{path} if fixed:")
+      Enum.each(gone, &IO.puts("  #{entry(&1)}"))
+    end
+
+    if new != [] do
+      IO.puts("\nnplusone: #{plural(length(new), "N+1 query", "N+1 queries")} not in #{path}:")
+      Enum.each(new, &IO.puts("  #{entry(&1)}"))
+      # ExUnit has no way to add a failure after the suite, so change the exit status.
+      System.at_exit(fn
+        0 -> System.halt(1)
+        _failed_already -> :ok
+      end)
+    end
+  end
+
+  defp entry({function, query}), do: "#{function}\n    #{query}"
 
   @doc false
   def record(detections) do
