@@ -22,12 +22,15 @@ defmodule Nplusone.ExUnit do
 
       Nplusone.ExUnit.start(baseline: "test/nplusone_baseline.exs")
 
-  If the file doesn't exist, the run writes every N+1 it saw to it. Commit it.
-  After that, the suite fails when it sees an N+1 that is not in the file,
-  and lists entries the run didn't see, which can be removed once fixed.
+  Write it with a full run of the suite, and commit it:
+
+      NPLUSONE_BASELINE=write mix test
+
+  After that, the suite fails when it sees an N+1 that is not in the file.
   Entries are the enclosing function and the SQL, not the line, so editing
-  code above a query doesn't invalidate them. Delete the file to write it
-  again.
+  code above a query doesn't invalidate them. Once you fix some, write the
+  file again the same way to drop them. The file is not written when tests
+  fail, since a failing test may stop before its queries run.
   """
 
   @table Nplusone.Seen
@@ -42,15 +45,21 @@ defmodule Nplusone.ExUnit do
     opts = Keyword.validate!(opts, [:baseline])
     :persistent_term.put(__MODULE__, true)
 
-    ExUnit.after_suite(fn _result ->
+    ExUnit.after_suite(fn result ->
       IO.write(summary())
-      if path = opts[:baseline], do: report_baseline(path, baseline(path))
+
+      if path = opts[:baseline] do
+        write? = System.get_env("NPLUSONE_BASELINE") == "write"
+        report_baseline(path, baseline(path, write? and result.failures == 0, write?))
+      end
     end)
   end
 
   @doc false
-  # Writes the baseline if it's missing, or compares the run with it.
-  def baseline(path) do
+  # Writes the baseline, or compares the run with it. Only a full run can
+  # write it, so writing is asked for explicitly; a partial run can only
+  # find N+1s missing from it, never wrongly drop entries.
+  def baseline(path, write?, asked_to_write? \\ false) do
     seen =
       @table
       |> :ets.tab2list()
@@ -58,20 +67,24 @@ defmodule Nplusone.ExUnit do
       |> Enum.uniq()
       |> Enum.sort()
 
-    if File.exists?(path) do
-      {known, _binding} = Code.eval_file(path)
-      {:checked, seen -- known, known -- seen}
-    else
-      term = inspect(seen, limit: :infinity, printable_limit: :infinity)
-
-      File.write!(path, [
-        "# N+1 queries known to nplusone. Delete the file to write it again.\n",
-        Code.format_string!(term),
-        "\n"
-      ])
-
-      {:written, seen}
+    cond do
+      write? -> write_baseline(path, seen)
+      asked_to_write? -> :not_written
+      File.exists?(path) -> {:checked, seen -- elem(Code.eval_file(path), 0)}
+      true -> :missing
     end
+  end
+
+  defp write_baseline(path, seen) do
+    term = inspect(seen, limit: :infinity, printable_limit: :infinity)
+
+    File.write!(path, [
+      "# N+1 queries known to nplusone. Write it again with: NPLUSONE_BASELINE=write mix test\n",
+      Code.format_string!(term),
+      "\n"
+    ])
+
+    {:written, seen}
   end
 
   defp baseline_entry(%{call_site: {_, _, _, _} = site, query: query}) do
@@ -85,12 +98,16 @@ defmodule Nplusone.ExUnit do
     do:
       IO.puts("\nnplusone: wrote #{plural(length(seen), "N+1 query", "N+1 queries")} to #{path}")
 
-  defp report_baseline(path, {:checked, new, gone}) do
-    if gone != [] do
-      IO.puts("\nnplusone: not seen in this run, remove from #{path} if fixed:")
-      Enum.each(gone, &IO.puts("  #{entry(&1)}"))
-    end
+  defp report_baseline(path, :not_written),
+    do: IO.puts("\nnplusone: #{path} not written, because some tests failed")
 
+  defp report_baseline(path, :missing),
+    do:
+      IO.puts(
+        "\nnplusone: no baseline at #{path}. Write it with: NPLUSONE_BASELINE=write mix test"
+      )
+
+  defp report_baseline(path, {:checked, new}) do
     if new != [] do
       IO.puts("\nnplusone: #{plural(length(new), "N+1 query", "N+1 queries")} not in #{path}:")
       Enum.each(new, &IO.puts("  #{entry(&1)}"))
@@ -152,12 +169,18 @@ defmodule Nplusone.ExUnit do
   # ExUnit labels test processes {module, test_name} since Elixir 1.19. A
   # LiveView or Task finds the test through $callers.
   defp current_test do
-    Enum.find_value([self() | Process.get(:"$callers", [])], fn pid ->
-      case is_pid(pid) and node(pid) == node() and
-             :erlang.process_info(pid, {:dictionary, :"$process_label"}) do
-        {_, {module, name}} when is_atom(module) and is_atom(name) -> {module, name}
-        _ -> nil
-      end
-    end)
+    Enum.find_value([self() | Process.get(:"$callers", [])], &test_label/1)
   end
+
+  defp test_label(pid) when is_pid(pid) and node(pid) == node() do
+    case :erlang.process_info(pid, {:dictionary, :"$process_label"}) do
+      {_, {module, name}} when is_atom(module) and is_atom(name) -> {module, name}
+      _ -> nil
+    end
+  rescue
+    # {:dictionary, key} needs OTP 26.2. Older releases raise badarg.
+    ArgumentError -> nil
+  end
+
+  defp test_label(_pid), do: nil
 end
