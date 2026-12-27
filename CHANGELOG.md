@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `Nplusone.ExUnit.start(baseline: path)`: the first run writes the N+1s it sees to `path`; later runs fail the suite on an N+1 that isn't in the file and list entries that weren't seen. Entries are the enclosing function and the SQL, so they survive edits above the query (#6).
+
 ## v0.3.0 (2026-12-26)
 
 ### Added
