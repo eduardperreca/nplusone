@@ -120,10 +120,11 @@ To catch new N+1s without fixing the old ones first, give it a baseline file:
 Nplusone.ExUnit.start(baseline: "test/nplusone_baseline.exs")
 ```
 
-The first run writes every N+1 it sees to the file; commit it. From then on
-the suite fails on an N+1 that isn't in the file, and lists entries it no
-longer sees so you can delete them. Entries are the enclosing function and
-the SQL, not the line number, so editing code above a query keeps them valid.
+Write it with a full run, `NPLUSONE_BASELINE=write mix test`, and commit it.
+From then on the suite fails on an N+1 that isn't in the file. Entries are
+the enclosing function and the SQL, not the line number, so editing code
+above a query keeps them valid. After fixing some, write the file again the
+same way. It is not written when tests fail.
 
 ### Your own scopes
 

@@ -2,9 +2,13 @@
 
 ## Unreleased
 
+### Fixed
+
+- With `Nplusone.ExUnit.start()` on OTP older than 26.2, recording a detection raised, failing the request or test that ran the query. The test name is now left out there.
+
 ### Added
 
-- `Nplusone.ExUnit.start(baseline: path)`: the first run writes the N+1s it sees to `path`; later runs fail the suite on an N+1 that isn't in the file and list entries that weren't seen. Entries are the enclosing function and the SQL, so they survive edits above the query (#6).
+- `Nplusone.ExUnit.start(baseline: path)`: `NPLUSONE_BASELINE=write mix test` writes the N+1s the suite sees to `path` (not when tests fail); later runs fail the suite on an N+1 that isn't in the file. Entries are the enclosing function and the SQL, so they survive edits above the query (#6).
 - `Nplusone.DashboardPage`, a Phoenix LiveDashboard page with the last 100 detections: scope, call site, SQL, count, hint and time, and a button to clear them. Turned on with `dashboard: true` in `attach/1`; without it nothing is stored. `phoenix_live_dashboard` is an optional dependency (#7).
 
 ## v0.3.0 (2026-12-26)
