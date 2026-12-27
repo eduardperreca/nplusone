@@ -249,6 +249,14 @@ doesn't do it.
   scope, not only in tests. nplusone adds the Plug, LiveView and Oban scopes,
   log and raise modes, sampling and the hint.
 
+## See also
+
+Other Ecto libraries from the same author:
+
+- [ecto_automigrate](https://github.com/eduardperreca/ecto_automigrate): generate Ecto migrations from changes to your schemas
+- [ecto_partition](https://github.com/eduardperreca/ecto_partition): create and drop time-range Postgres partitions from your app
+- [ecto_api_keys](https://github.com/eduardperreca/ecto_api_keys): prefixed, hashed API keys with scopes, rotation and a Plug
+
 ## License
 
 MIT
