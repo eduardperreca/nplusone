@@ -63,6 +63,14 @@ scope even when the router raises, but not when a plug between
 
 Needs Elixir 1.17+ and OTP 26.2+. Tested on Postgres, MySQL and SQLite.
 
+## Guides
+
+- [Getting started](guides/getting_started.md)
+- [Fixing an N+1](guides/fixing_n_plus_one.md)
+- [Checking in tests](guides/testing.md)
+- [Production and LiveDashboard](guides/production.md)
+- [How it works](guides/how_it_works.md)
+
 ## Usage
 
 ### Tests
