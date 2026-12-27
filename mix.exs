@@ -1,7 +1,7 @@
 defmodule Nplusone.MixProject do
   use Mix.Project
 
-  @version "0.4.0"
+  @version "0.4.1"
   @source_url "https://github.com/eduardperreca/nplusone"
 
   def project do
@@ -24,8 +24,21 @@ defmodule Nplusone.MixProject do
         files: ~w(lib mix.exs README.md LICENSE CHANGELOG.md .formatter.exs)
       ],
       docs: [
-        main: "readme",
-        extras: ["README.md", "CHANGELOG.md"],
+        main: "Nplusone",
+        extras: [
+          "README.md",
+          "guides/getting_started.md",
+          "guides/fixing_n_plus_one.md",
+          "guides/testing.md",
+          "guides/production.md",
+          "guides/how_it_works.md",
+          "CHANGELOG.md"
+        ],
+        groups_for_extras: [Guides: ~r"guides/"],
+        groups_for_modules: [
+          Integrations: [Nplusone.Plug, Nplusone.DashboardPage],
+          Testing: [Nplusone.ExUnit]
+        ],
         source_url: @source_url,
         source_ref: "v#{@version}"
       ]
