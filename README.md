@@ -11,7 +11,7 @@ that did it:
 ```
 [warning] N+1 query: ran 5 times with different params in GET /posts
 
-    (nplusone 0.3.0) test/support/blog.ex:63: anonymous fn/1 in MyApp.Blog.list_posts_with_comments/0
+    (nplusone 0.4.0) test/support/blog.ex:63: anonymous fn/1 in MyApp.Blog.list_posts_with_comments/0
 
     SELECT c0."id", c0."body", c0."post_id" FROM "comments" AS c0 WHERE (c0."post_id" = $1)
 
@@ -39,7 +39,7 @@ By hand:
 
 ```elixir
 # mix.exs
-{:nplusone, "~> 0.3"}
+{:nplusone, "~> 0.4"}
 
 # lib/my_app_web/endpoint.ex, on the line before `plug MyAppWeb.Router`
 plug Nplusone.Plug
@@ -98,14 +98,14 @@ an existing suite and get the full list in one run:
 ```
 nplusone: 2 N+1 queries in 3 tests
 
-  (nplusone 0.3.0) test/support/blog.ex:63: anonymous fn/1 in MyApp.Blog.list_posts_with_comments/0
+  (nplusone 0.4.0) test/support/blog.ex:63: anonymous fn/1 in MyApp.Blog.list_posts_with_comments/0
     SELECT c0."id", c0."body", c0."post_id" FROM "comments" AS c0 WHERE (c0."post_id" = $1)
     found 3 times, up to 4 queries each, in:
       MyAppWeb.PostLiveTest test lists posts
       MyAppWeb.PostLiveTest test reloads posts
     hint: comments is loaded one post_id at a time. Preload the association with Repo.preload/2, or preload: in the first query.
 
-  (nplusone 0.3.0) test/support/blog.ex:87: anonymous fn/1 in MyApp.Blog.list_comments_with_posts/0
+  (nplusone 0.4.0) test/support/blog.ex:87: anonymous fn/1 in MyApp.Blog.list_comments_with_posts/0
     SELECT p0."id", p0."title" FROM "posts" AS p0 WHERE (p0."id" = $1)
     found 1 time, up to 4 queries each, in:
       MyAppWeb.PostLiveTest test lists comments with their posts
