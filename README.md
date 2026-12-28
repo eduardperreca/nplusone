@@ -120,7 +120,7 @@ nplusone: 2 N+1 queries in 3 tests
     hint: posts is fetched one id at a time. Preload the association, or load all rows in one query with where: x.id in ^ids.
 ```
 
-Test names are listed on Elixir 1.19 and later.
+On Elixir 1.17 and 1.18, an N+1 seen in a `setup` block has no test name.
 
 To also write the summary to a file, for example to upload it from CI, use
 `Nplusone.ExUnit.start(path: "tmp/nplusone.txt")`.

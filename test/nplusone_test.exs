@@ -121,10 +121,19 @@ defmodule NplusoneTest do
     assert summary =~ "in MyApp.Blog.list_comments_with_posts/0"
     assert summary =~ ~r/FROM ["`]posts["`] AS p0 WHERE \(p0.["`]id["`] = (\$1|\?)\)/
 
-    if Version.match?(System.version(), ">= 1.19.0") do
-      assert summary =~
-               ~s|NplusoneTest test the end-of-suite summary lists the call site and the test|
-    end
+    assert summary =~
+             ~s|NplusoneTest test the end-of-suite summary lists the call site and the test|
+  end
+
+  test "a test with 'quotes', \\ and è is recorded from deep in a task", %{test: name} do
+    task = fn -> Task.await(Task.async(fn -> detect(&Blog.list_posts_with_comments/0) end)) end
+    # More frames than a stacktrace keeps.
+    deep = Enum.reduce(1..50, task, fn _, inner -> fn -> [inner.()] end end)
+    assert [_] = List.flatten(deep.())
+
+    # The summary lists 5 tests per query, so look at what it is made from.
+    tests = Enum.map(:ets.tab2list(Nplusone.Seen), &elem(&1, 2))
+    assert {__MODULE__, name} in tests
   end
 
   @tag :tmp_dir
