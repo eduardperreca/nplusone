@@ -122,6 +122,9 @@ nplusone: 2 N+1 queries in 3 tests
 
 Test names are listed on Elixir 1.19 and later.
 
+To also write the summary to a file, for example to upload it from CI, use
+`Nplusone.ExUnit.start(path: "tmp/nplusone.txt")`.
+
 To catch new N+1s without fixing the old ones first, give it a baseline file:
 
 ```elixir

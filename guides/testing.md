@@ -44,6 +44,12 @@ ExUnit.start()
 
 A summary is printed when the suite ends, grouped by the line that ran the query.
 
+To also write it to a file, for example to upload it from CI:
+
+```elixir
+Nplusone.ExUnit.start(path: "tmp/nplusone.txt")
+```
+
 ## Stop new ones, fix the old ones later
 
 A suite that has been around for a while may have dozens. Record them in a file, so

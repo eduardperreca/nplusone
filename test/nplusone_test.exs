@@ -1,6 +1,7 @@
 defmodule NplusoneTest do
   use ExUnit.Case
 
+  import ExUnit.CaptureIO
   import ExUnit.CaptureLog
   alias Ecto.Adapters.SQL.Sandbox
   alias MyApp.{Blog, Comment, Post, Repo}
@@ -124,6 +125,16 @@ defmodule NplusoneTest do
       assert summary =~
                ~s|NplusoneTest test the end-of-suite summary lists the call site and the test|
     end
+  end
+
+  @tag :tmp_dir
+  test "the end-of-suite summary is also written to :path", %{tmp_dir: dir} do
+    path = Path.join(dir, "new/nplusone.txt")
+    detect(&Blog.list_comments_with_posts/0)
+
+    printed = capture_io(fn -> Nplusone.ExUnit.after_suite(%{failures: 0}, path: path) end)
+    assert printed =~ "in MyApp.Blog.list_comments_with_posts/0"
+    assert File.read!(path) == printed
   end
 
   @tag :tmp_dir
