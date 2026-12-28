@@ -5,6 +5,7 @@
 ### Added
 
 - `:allow` takes `{:source, "settings"}`, to never report queries on a table, whatever quotes the adapter puts around its name (#4).
+- `Nplusone.ExUnit.start(path: path)` also writes the end-of-suite summary to a file, for example to upload it from CI (#3).
 
 ## v0.4.1 (2026-12-27)
 

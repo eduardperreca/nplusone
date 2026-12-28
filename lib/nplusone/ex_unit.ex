@@ -15,6 +15,11 @@ defmodule Nplusone.ExUnit do
   Test names are shown on Elixir 1.19 and later, where ExUnit labels each test
   process.
 
+  To keep the summary, for example as a CI artifact, give it a path. The file
+  is written on every run, and is empty when there were no N+1 queries:
+
+      Nplusone.ExUnit.start(path: "tmp/nplusone.txt")
+
   ## Baseline
 
   To turn nplusone on in a suite that already has N+1 queries, and still
@@ -38,21 +43,33 @@ defmodule Nplusone.ExUnit do
   @doc """
   Records detections and prints the summary when the suite ends.
 
-  Options: `:baseline`, a path, see "Baseline" above.
+  Options:
+
+    * `:path` - also write the summary to this file
+    * `:baseline` - path of the baseline file, see "Baseline" above
   """
   @spec start(keyword()) :: :ok
   def start(opts \\ []) do
-    opts = Keyword.validate!(opts, [:baseline])
+    opts = Keyword.validate!(opts, [:path, :baseline])
     :persistent_term.put(__MODULE__, true)
 
-    ExUnit.after_suite(fn result ->
-      IO.write(summary())
+    ExUnit.after_suite(&after_suite(&1, opts))
+  end
 
-      if path = opts[:baseline] do
-        write? = System.get_env("NPLUSONE_BASELINE") == "write"
-        report_baseline(path, baseline(path, write? and result.failures == 0, write?))
-      end
-    end)
+  @doc false
+  def after_suite(result, opts) do
+    summary = summary()
+    IO.write(summary)
+
+    if path = opts[:path] do
+      File.mkdir_p!(Path.dirname(path))
+      File.write!(path, summary)
+    end
+
+    if path = opts[:baseline] do
+      write? = System.get_env("NPLUSONE_BASELINE") == "write"
+      report_baseline(path, baseline(path, write? and result.failures == 0, write?))
+    end
   end
 
   @doc false
