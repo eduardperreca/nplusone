@@ -15,7 +15,7 @@ By hand:
 
 ```elixir
 # mix.exs
-{:nplusone, "~> 0.4"}
+{:nplusone, "~> 0.5"}
 ```
 
 ```elixir

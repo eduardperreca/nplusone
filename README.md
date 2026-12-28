@@ -39,7 +39,7 @@ By hand:
 
 ```elixir
 # mix.exs
-{:nplusone, "~> 0.4"}
+{:nplusone, "~> 0.5"}
 
 # lib/my_app_web/endpoint.ex, on the line before `plug MyAppWeb.Router`
 plug Nplusone.Plug
