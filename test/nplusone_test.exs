@@ -74,6 +74,12 @@ defmodule NplusoneTest do
     assert [_] = detect(&Blog.list_posts_with_comments/0, allow: [{MyApp.Blog, :other}])
   end
 
+  test "allowlist by table" do
+    assert detect(&Blog.list_posts_with_comments/0, allow: [{:source, "comments"}]) == []
+    # The whole name has to match.
+    assert [_] = detect(&Blog.list_posts_with_comments/0, allow: [{:source, "comment"}])
+  end
+
   test "log mode and the plug scope" do
     log =
       capture_log(fn ->

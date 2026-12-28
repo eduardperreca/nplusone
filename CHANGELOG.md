@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `:allow` takes `{:source, "settings"}`, to never report queries on a table, whatever quotes the adapter puts around its name (#4).
+
 ## v0.4.1 (2026-12-27)
 
 - Guides for the common tasks, and a main page with the public API.

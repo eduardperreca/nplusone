@@ -200,12 +200,13 @@ keeps its own; the page shows the node selected in the dashboard.
 All but `:event_prefix`, `:scopes` and `:dashboard` can also be passed to
 `Nplusone.Plug`, `scope/2` and `assert_no_n_plus_one/2`.
 
-`:allow` takes strings and regexes, matched against the SQL, and modules,
+`:allow` takes strings and regexes, matched against the SQL,
+`{:source, "table"}`, matched against the table queried, and modules,
 `{module, function}` or `{module, function, arity}`, matched against the call
 site (anonymous functions match the function they are defined in):
 
 ```elixir
-allow: [~s|FROM "settings"|, {MyApp.Cache, :warm}]
+allow: [{:source, "settings"}, ~r/pg_\w+/, {MyApp.Cache, :warm}]
 ```
 
 ## How it works

@@ -107,9 +107,10 @@ cache that fills itself once. Tell `nplusone` to leave them alone:
 config :nplusone,
   attach: [
     event_prefix: [:my_app, :repo],
-    allow: [~s|FROM "settings"|, {MyApp.Cache, :warm}]
+    allow: [{:source, "settings"}, {MyApp.Cache, :warm}]
   ]
 ```
 
-Strings and regexes match the SQL. Modules, `{module, function}` and
+`{:source, "settings"}` matches every query on that table. Strings and regexes match
+the SQL. Modules, `{module, function}` and
 `{module, function, arity}` match the line that ran the query.
