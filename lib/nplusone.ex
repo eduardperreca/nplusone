@@ -46,8 +46,9 @@ defmodule Nplusone do
     * `:sample_rate` - fraction of scopes to check, from `0.0` to `1.0`.
       Default `1.0`.
     * `:allow` - list of things to never report. A string or regex is
-      matched against the SQL; a module, `{module, function}` or
-      `{module, function, arity}` is matched against the call site.
+      matched against the SQL; `{:source, "settings"}` against the table;
+      a module, `{module, function}` or `{module, function, arity}`
+      against the call site.
     * `:scopes` - telemetry-driven scopes to enable. Default
       `[:live_view, :oban]`. Attaching to events of a library you don't
       use costs nothing.
@@ -387,7 +388,7 @@ defmodule Nplusone do
       for {{repo, sql, call_site}, group} <- groups,
           group.varied,
           group.count >= opts[:threshold],
-          not allowed?(opts[:allow], sql, call_site) do
+          not allowed?(opts[:allow], sql, group.source, call_site) do
         %Detection{
           repo: repo,
           source: group.source,
@@ -437,10 +438,11 @@ defmodule Nplusone do
       )
   end
 
-  defp allowed?(allow, sql, call_site) do
+  defp allowed?(allow, sql, source, call_site) do
     Enum.any?(allow, fn
       pattern when is_binary(pattern) -> String.contains?(sql, pattern)
       %Regex{} = regex -> Regex.match?(regex, sql)
+      {:source, name} when is_binary(name) -> name == source
       entry -> is_tuple(call_site) and site_matches?(entry, enclosing(call_site))
     end)
   end
