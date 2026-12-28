@@ -151,11 +151,34 @@ defmodule NplusoneTest do
     assert {:written, seen} = Nplusone.ExUnit.baseline(path, true)
     entry = Enum.find(seen, &match?({"MyApp.Blog.list_comments_with_posts/0", _}, &1))
     assert entry
-    assert {:checked, []} = Nplusone.ExUnit.baseline(path, false)
+    assert {:checked, [], []} = Nplusone.ExUnit.baseline(path, false)
 
-    # Entries no longer seen are fine; only missing ones are reported.
-    File.write!(path, inspect([{"MyApp.Gone.fixed/0", "SELECT 1"} | seen -- [entry]]))
-    assert {:checked, [^entry]} = Nplusone.ExUnit.baseline(path, false)
+    gone = {"MyApp.Gone.fixed/0", "SELECT 1"}
+    File.write!(path, inspect([gone | seen -- [entry]]))
+    assert {:checked, [^entry], [^gone]} = Nplusone.ExUnit.baseline(path, false)
+  end
+
+  @tag :tmp_dir
+  test "baseline entries no longer seen are listed, unless tests failed", %{tmp_dir: dir} do
+    path = Path.join(dir, "baseline.exs")
+    {:written, seen} = Nplusone.ExUnit.baseline(path, true)
+    File.write!(path, inspect([{"MyApp.Gone.fixed/0", "SELECT 1"} | seen]))
+
+    argv = System.argv()
+    System.argv(["test"])
+    on_exit(fn -> System.argv(argv) end)
+    print = &capture_io(fn -> Nplusone.ExUnit.after_suite(%{failures: &1}, baseline: path) end)
+
+    assert print.(0) =~ ~r/1 entry in .* no longer seen.*\n  MyApp.Gone.fixed\/0\n    SELECT 1/
+    refute print.(1) =~ "no longer seen"
+  end
+
+  test "a run of some tests is not a full run" do
+    assert Nplusone.ExUnit.full_run?(["test", "--seed", "0", "--cover"])
+
+    for arg <- ~w(test/a_test.exs test/web apps/a/test/a_test.exs:3 --only --stale --failed) do
+      refute Nplusone.ExUnit.full_run?(["test", arg])
+    end
   end
 
   test "attaches from config when the app starts" do
