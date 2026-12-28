@@ -134,8 +134,9 @@ Nplusone.ExUnit.start(baseline: "test/nplusone_baseline.exs")
 Write it with a full run, `NPLUSONE_BASELINE=write mix test`, and commit it.
 From then on the suite fails on an N+1 that isn't in the file. Entries are
 the enclosing function and the SQL, not the line number, so editing code
-above a query keeps them valid. After fixing some, write the file again the
-same way. It is not written when tests fail.
+above a query keeps them valid. A full run also lists the entries it no longer
+sees; write the file again the same way to drop them. It is not written when
+tests fail.
 
 ### Your own scopes
 

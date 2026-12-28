@@ -64,7 +64,8 @@ NPLUSONE_BASELINE=write mix test
 ```
 
 Commit the file. From now on the suite fails on an N+1 that isn't in it. After you
-fix some, write it again the same way.
+fix some, a full run lists the entries it no longer sees: write the file again the same
+way to drop them.
 
 Entries hold the function and the SQL, not the line, so moving code around doesn't
 make them wrong. The file isn't written if a test fails, because that test may have

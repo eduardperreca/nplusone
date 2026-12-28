@@ -33,9 +33,13 @@ defmodule Nplusone.ExUnit do
 
   After that, the suite fails when it sees an N+1 that is not in the file.
   Entries are the enclosing function and the SQL, not the line, so editing
-  code above a query doesn't invalidate them. Once you fix some, write the
-  file again the same way to drop them. The file is not written when tests
-  fail, since a failing test may stop before its queries run.
+  code above a query doesn't invalidate them. The file is not written when
+  tests fail, since a failing test may stop before its queries run.
+
+  Entries the suite no longer sees are listed at the end, without failing it;
+  write the file again the same way to drop them. They are not listed when
+  tests fail, or when `mix test` was given files or options that leave tests
+  out, such as `--only` or `--stale`.
   """
 
   @table Nplusone.Seen
@@ -68,14 +72,27 @@ defmodule Nplusone.ExUnit do
 
     if path = opts[:baseline] do
       write? = System.get_env("NPLUSONE_BASELINE") == "write"
-      report_baseline(path, baseline(path, write? and result.failures == 0, write?))
+      checked = baseline(path, write? and result.failures == 0, write?)
+      report_gone(path, checked, result.failures == 0 and full_run?(System.argv()))
+      report_baseline(path, checked)
     end
+  end
+
+  # ExUnit doesn't say whether mix test was limited to some tests, so look for
+  # the arguments that do it. Getting it wrong only affects a printed hint.
+  @doc false
+  def full_run?(argv) do
+    not Enum.any?(
+      argv,
+      &(&1 =~ ~r{^test/|/test/|_test\.exs|^--(only|exclude|stale|failed|partitions)\b})
+    )
   end
 
   @doc false
   # Writes the baseline, or compares the run with it. Only a full run can
   # write it, so writing is asked for explicitly; a partial run can only
   # find N+1s missing from it, never wrongly drop entries.
+  # Returns {:checked, not_in_the_file, no_longer_seen}.
   def baseline(path, write?, asked_to_write? \\ false) do
     seen =
       @table
@@ -87,10 +104,12 @@ defmodule Nplusone.ExUnit do
     cond do
       write? -> write_baseline(path, seen)
       asked_to_write? -> :not_written
-      File.exists?(path) -> {:checked, seen -- elem(Code.eval_file(path), 0)}
+      File.exists?(path) -> compare(elem(Code.eval_file(path), 0), seen)
       true -> :missing
     end
   end
+
+  defp compare(known, seen), do: {:checked, seen -- known, known -- seen}
 
   defp write_baseline(path, seen) do
     term = inspect(seen, limit: :infinity, printable_limit: :infinity)
@@ -111,6 +130,17 @@ defmodule Nplusone.ExUnit do
 
   defp baseline_entry(%{query: query}), do: {"unknown", query}
 
+  defp report_gone(path, {:checked, _new, [_ | _] = gone}, true) do
+    IO.puts(
+      "\nnplusone: #{plural(length(gone), "entry", "entries")} in #{path} no longer seen. " <>
+        "Drop with: NPLUSONE_BASELINE=write mix test"
+    )
+
+    Enum.each(gone, &IO.puts("  #{entry(&1)}"))
+  end
+
+  defp report_gone(_path, _checked, _full_run?), do: :ok
+
   defp report_baseline(path, {:written, seen}),
     do:
       IO.puts("\nnplusone: wrote #{plural(length(seen), "N+1 query", "N+1 queries")} to #{path}")
@@ -124,7 +154,7 @@ defmodule Nplusone.ExUnit do
         "\nnplusone: no baseline at #{path}. Write it with: NPLUSONE_BASELINE=write mix test"
       )
 
-  defp report_baseline(path, {:checked, new}) do
+  defp report_baseline(path, {:checked, new, _gone}) do
     if new != [] do
       IO.puts("\nnplusone: #{plural(length(new), "N+1 query", "N+1 queries")} not in #{path}:")
       Enum.each(new, &IO.puts("  #{entry(&1)}"))
