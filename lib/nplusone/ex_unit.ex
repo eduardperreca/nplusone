@@ -12,8 +12,8 @@ defmodule Nplusone.ExUnit do
   turn nplusone on in an existing suite and see the whole list without
   failing any test.
 
-  Test names are shown on Elixir 1.19 and later, where ExUnit labels each test
-  process.
+  Each N+1 is listed with the tests it was seen in. On Elixir 1.17 and 1.18,
+  one seen in a `setup` block has no test name.
 
   To keep the summary, for example as a CI artifact, give it a path. The file
   is written on every run, and is empty when there were no N+1 queries:
@@ -213,13 +213,15 @@ defmodule Nplusone.ExUnit do
 
   defp plural(n, one, many \\ nil), do: "#{n} #{if n == 1, do: one, else: many || one <> "s"}"
 
-  # ExUnit labels test processes {module, test_name} since Elixir 1.19. A
-  # LiveView or Task finds the test through $callers.
+  # A LiveView or Task finds the test through $callers.
   defp current_test do
-    Enum.find_value([self() | Process.get(:"$callers", [])], &test_label/1)
+    [self() | Process.get(:"$callers", [])]
+    |> Enum.filter(&(is_pid(&1) and node(&1) == node()))
+    |> Enum.find_value(&(test_label(&1) || test_on_stack(&1)))
   end
 
-  defp test_label(pid) when is_pid(pid) and node(pid) == node() do
+  # ExUnit labels test processes {module, test_name} since Elixir 1.19.
+  defp test_label(pid) do
     case :erlang.process_info(pid, {:dictionary, :"$process_label"}) do
       {_, {module, name}} when is_atom(module) and is_atom(name) -> {module, name}
       _ -> nil
@@ -229,5 +231,29 @@ defmodule Nplusone.ExUnit do
     ArgumentError -> nil
   end
 
-  defp test_label(_pid), do: nil
+  # Before 1.19 the only trace of the test is its function, Module."test name"/1,
+  # on the process's stack. :current_stacktrace is cut to the innermost frames,
+  # so read the full :backtrace, which is text. The name only counts if the
+  # module has that test, so a change in the format loses names but can't
+  # give wrong ones.
+  @frame ~r/Return addr \w+ \(('Elixir\.[^']+':'(?:[^'\\]|\\.)+')\/1 \+/
+
+  defp test_on_stack(pid) do
+    with {:backtrace, text} <- :erlang.process_info(pid, :backtrace) do
+      @frame
+      |> Regex.scan(text, capture: :all_but_first)
+      |> Enum.find_value(fn [frame] -> test_in_frame(frame) end)
+    end
+  end
+
+  defp test_in_frame(frame) do
+    with {:ok, [{:atom, _, module}, {:":", _}, {:atom, _, name}], _} <-
+           :erl_scan.string(String.to_charlist(frame)),
+         true <- function_exported?(module, :__ex_unit__, 0),
+         true <- Enum.any?(module.__ex_unit__().tests, &(&1.name == name)) do
+      {module, name}
+    else
+      _ -> nil
+    end
+  end
 end
